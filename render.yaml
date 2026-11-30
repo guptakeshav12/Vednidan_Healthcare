@@ -3,10 +3,28 @@ services:
     name: vednidan-healthcare
     env: node
     plan: free
-    buildCommand: npm install && cd backend && npm install
-    startCommand: node backend/server.js
+    region: singapore
+
+    # Install root + backend deps in one pass
+    buildCommand: npm install
+
+    # Root server.js forwards to backend/server.js (already set up)
+    startCommand: node server.js
+
+    # Render health-check endpoint
+    healthCheckPath: /api/products/health
+
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 10000
+      # ── Set these secrets in Render Dashboard → Environment tab ──
+      # - key: GEMINI_API_KEY
+      #   value: your-gemini-api-key
+      # - key: JWT_SECRET
+      #   value: your-random-32-char-secret
+      # - key: UPI_ID
+      #   value: yourname@bank
+      # - key: SUPABASE_URL      (optional — leave blank to use local JSON DB)
+      # - key: SUPABASE_ANON_KEY (optional)

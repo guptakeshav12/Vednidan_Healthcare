@@ -158,6 +158,8 @@ async function getMergedCatalog() {
   return Array.from(map.values());
 }
 
+exports.getMergedCatalog = getMergedCatalog;
+
 exports.getProductCategories = async (req, res) => {
   try {
     const categoryMap = new Map();

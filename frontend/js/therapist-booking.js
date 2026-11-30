@@ -137,7 +137,7 @@ const TherapistBooking = {
     }
   },
 
-  selectTherapistById(therapistId) {
+  selectTherapistById(therapistId, preferredTherapy = null) {
     const id = parseInt(therapistId);
     this.selectedTherapistId = id;
     this.selectedTimeSlot = null;
@@ -148,6 +148,7 @@ const TherapistBooking = {
         row.classList.add('active');
         const radio = row.querySelector('.therapist-select-radio');
         if (radio) radio.checked = true;
+        row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       } else {
         row.classList.remove('active');
       }
@@ -160,6 +161,31 @@ const TherapistBooking = {
     }
 
     this.updateTherapyTypeDropdown();
+
+    if (preferredTherapy) {
+      const typeSelect = document.getElementById('therapy-type-select');
+      const concernInput = document.getElementById('therapy-patient-concern');
+      if (typeSelect) {
+        const prefLower = String(preferredTherapy).toLowerCase();
+        const matchingOpt = Array.from(typeSelect.options).find(o =>
+          o.value && (o.value.toLowerCase().includes(prefLower) || prefLower.includes(o.value.toLowerCase()))
+        );
+        if (matchingOpt) {
+          typeSelect.value = matchingOpt.value;
+          this.selectedTherapyType = matchingOpt.value;
+        } else {
+          const customOpt = document.createElement('option');
+          customOpt.value = preferredTherapy;
+          customOpt.textContent = `${preferredTherapy} (Prescribed)`;
+          customOpt.selected = true;
+          typeSelect.appendChild(customOpt);
+          this.selectedTherapyType = preferredTherapy;
+        }
+      }
+      if (concernInput && !concernInput.value) {
+        concernInput.value = `Prescribed Therapy: ${preferredTherapy}`;
+      }
+    }
 
     if (!this.selectedDateString) {
       const firstDate = document.querySelector('.therapy-date-card');

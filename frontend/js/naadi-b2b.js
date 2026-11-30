@@ -161,11 +161,11 @@ const NaadiQuiz = {
       App.navigateTo('doctor-page');
     }
     setTimeout(() => {
-      const chatInput = document.getElementById('chat-input');
+      const chatInput = document.getElementById('chat-user-input') || document.getElementById('chat-input');
       if (chatInput) {
         chatInput.value = promptMsg;
         if (typeof Doctor !== 'undefined' && Doctor.sendMessage) {
-          Doctor.sendMessage();
+          Doctor.sendMessage(promptMsg);
         }
       }
     }, 300);

@@ -48,6 +48,29 @@ const App = {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
 
+  scrollToHomeSection(sectionId) {
+    this.navigateTo('shop-page');
+    setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  },
+
+  subscribeNewsletter(event) {
+    if (event) event.preventDefault();
+    const input = document.getElementById('newsletter-email-input');
+    const email = input ? input.value.trim() : '';
+    if (!email || !email.includes('@')) {
+      if (typeof showToast === 'function') showToast('Please enter a valid email address.', 'warning');
+      return false;
+    }
+    if (input) input.value = '';
+    if (typeof showToast === 'function') {
+      showToast('Thank you for subscribing! Use code VEDNIDAN10 for extra savings.');
+    }
+    return false;
+  },
+
   setupRouter() {
     const navLinks = document.querySelectorAll('.nav-link, #logo-btn');
     const sections = document.querySelectorAll('.page-section');

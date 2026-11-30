@@ -1,0 +1,13 @@
+{
+  "adminId": "admin",
+  "adminPassword": "admin",
+  "clinicName": "VedNidan Healthcare Control Center",
+  "upiId": "9772915042icici@ybl",
+  "controls": {
+    "aiDoctorEnabled": true,
+    "storeOrdersEnabled": true,
+    "doctorBookingEnabled": true,
+    "therapistBookingEnabled": true,
+    "maintenanceMode": false
+  }
+}

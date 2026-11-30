@@ -16,11 +16,11 @@
   max-width: 1440px;
   width: 100%;
   margin: 0 auto;
-  padding: 8px 32px;
+  padding: 8px 20px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .logo {
@@ -28,7 +28,7 @@
   align-items: center;
   text-decoration: none;
   flex-shrink: 0;
-  margin-right: 28px;
+  margin-right: 10px;
   transition: transform 0.2s ease;
 }
 
@@ -80,7 +80,7 @@
 /* Nav Links */
 .nav-menu {
   display: flex;
-  gap: 20px;
+  gap: 15px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -89,7 +89,7 @@
 
 .nav-link {
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--text-secondary);
   position: relative;
   padding: 6px 0;
@@ -123,7 +123,7 @@
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   flex-shrink: 0;
 }
 
@@ -135,35 +135,23 @@
   border-radius: var(--radius-full);
   padding: 6px 14px;
   border: 1px solid var(--accent);
-  width: 170px;
-  transition: width 0.3s ease;
+  width: 155px;
+  transition: width 0.3s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .search-bar-container:focus-within {
-  width: 220px;
-  border-color: var(--primary);
-}
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.search-bar-container {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background: var(--background);
-  border-radius: var(--radius-full);
-  padding: 6px 16px;
-  border: 1px solid var(--accent);
-  transition: var(--transition-fast);
-  max-width: 250px;
-}
-
-.search-bar-container:focus-within {
+  width: 200px;
   border-color: var(--primary);
   background: var(--surface);
   box-shadow: 0 0 0 3px rgba(10, 77, 60, 0.08);
+}
+
+#auth-header-wrapper {
+  flex-shrink: 0;
+}
+
+#auth-header-wrapper .auth-header-btn {
+  white-space: nowrap;
 }
 
 .search-input {
@@ -376,7 +364,30 @@
 }
 
 /* Responsiveness */
+@media (max-width: 1180px) {
+  .header-container {
+    padding: 8px 14px;
+    gap: 8px;
+  }
+  .nav-menu {
+    gap: 10px;
+  }
+  .nav-link {
+    font-size: 12.5px;
+  }
+  .search-bar-container {
+    width: 125px;
+    padding: 5px 10px;
+  }
+}
+
 @media (max-width: 992px) {
+  .nav-menu {
+    display: none;
+  }
+  .mobile-menu-toggle {
+    display: block;
+  }
   .footer-grid {
     grid-template-columns: 1fr 1fr;
     gap: 30px;

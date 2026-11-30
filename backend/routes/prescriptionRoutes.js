@@ -37,10 +37,11 @@ const fileFilter = (req, file, cb) => {
 
 const upload = multer({ 
   storage: storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: fileFilter
 });
 
 router.post('/upload', upload.single('prescription'), prescriptionController.readPrescription);
+router.post('/analyze-text', prescriptionController.analyzePrescriptionTextRoute);
 
 module.exports = router;

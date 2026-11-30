@@ -107,7 +107,38 @@ const Api = {
         success: false,
         message: error.message || 'Failed to communicate with OCR server.',
         text: '',
-        matchedProducts: []
+        matchedProducts: [],
+        outOfStockMedicines: [],
+        detectedTherapies: [],
+        recommendedTherapists: []
+      };
+    }
+  },
+
+  // Analyze extracted text directly (used for PDF prescriptions)
+  async analyzePrescriptionText(text) {
+    try {
+      const response = await fetch(`${window.API_BASE}/prescription/analyze-text`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Error analyzing prescription text');
+      }
+      return await response.json();
+    } catch (error) {
+      console.error('API Error (analyzePrescriptionText):', error);
+      showToast(error.message || 'Prescription text analysis failed', 'error');
+      return {
+        success: false,
+        message: error.message || 'Failed to analyze prescription text.',
+        text: '',
+        matchedProducts: [],
+        outOfStockMedicines: [],
+        detectedTherapies: [],
+        recommendedTherapists: []
       };
     }
   }

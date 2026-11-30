@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -14,18 +14,20 @@
   
   <!-- Modular Stylesheets -->
   <link rel="stylesheet" href="css/variables.css">
-  <link rel="stylesheet" href="css/layout.css?v=20261122_02">
+  <link rel="stylesheet" href="css/layout.css?v=20261130_08">
   <link rel="stylesheet" href="css/shop.css">
-  <link rel="stylesheet" href="css/doctor.css">
-  <link rel="stylesheet" href="css/reader.css">
+  <link rel="stylesheet" href="css/doctor.css?v=20261130_08">
+  <link rel="stylesheet" href="css/reader.css?v=20261130_08">
   <link rel="stylesheet" href="css/cart.css">
   <link rel="stylesheet" href="css/auth.css">
   <link rel="stylesheet" href="css/booking.css">
   <link rel="stylesheet" href="css/therapist-booking.css">
-  <link rel="stylesheet" href="css/naadi-b2b.css?v=20261126_04">
+  <link rel="stylesheet" href="css/naadi-b2b.css?v=20261130_08">
   <link rel="icon" type="image/png" href="assets/vednidan-logo-transparent.png">
   <!-- jsPDF for Prescription PDF Download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- PDF.js for reading uploaded PDF prescriptions directly -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
 
@@ -52,8 +54,6 @@
           <li><a href="#" class="nav-link" data-target="reader-page" id="nav-reader"><i class="ri-file-list-3-line"></i> Upload Prescription</a></li>
           <li><a href="#" class="nav-link" data-target="booking-page" id="nav-booking" onclick="switchUnifiedBookingTab('doctor')"><i class="ri-calendar-todo-line"></i> Book Doctor</a></li>
           <li><a href="#" class="nav-link" data-target="booking-page" id="nav-therapist" onclick="switchUnifiedBookingTab('therapist')"><i class="ri-hand-heart-line"></i> Book Therapist</a></li>
-          <li><a href="#home-naadi-quiz" class="nav-link" data-target="shop-page" id="nav-naadi" onclick="setTimeout(() => document.getElementById('home-naadi-quiz')?.scrollIntoView({behavior:'smooth'}), 120)"><i class="ri-heart-pulse-line"></i> Naadi Parikshan</a></li>
-          <li><a href="#home-b2b-solutions" class="nav-link" data-target="shop-page" id="nav-b2b" onclick="setTimeout(() => document.getElementById('home-b2b-solutions')?.scrollIntoView({behavior:'smooth'}), 120)"><i class="ri-hospital-line"></i> Hospital &amp; B2B</a></li>
           <li><a href="#" class="nav-link" data-target="track-page" id="nav-track"><i class="ri-map-pin-line"></i> Track Order</a></li>
         </ul>
       </nav>
@@ -95,8 +95,8 @@
           <div class="hero-ctas" style="flex-wrap:wrap;gap:10px;">
             <button class="btn-primary" id="hero-consult-btn">Consult AI Doctor <i class="ri-arrow-right-line"></i></button>
             <button class="btn-secondary" id="hero-upload-btn">Upload Prescription</button>
-            <button class="btn-secondary" onclick="document.getElementById('home-naadi-quiz')?.scrollIntoView({behavior:'smooth'})" style="border-color:#165a3c;color:#165a3c;"><i class="ri-heart-pulse-line"></i> Naadi Parikshan</button>
-            <button class="btn-secondary" onclick="document.getElementById('home-b2b-solutions')?.scrollIntoView({behavior:'smooth'})" style="border-color:#b45309;color:#b45309;"><i class="ri-hospital-line"></i> Hospital &amp; B2B</button>
+            <button class="btn-secondary" onclick="document.getElementById('home-naadi-quiz')?.scrollIntoView({behavior:'smooth'})" style="border-color:rgba(255,255,255,0.55);color:#ffffff;"><i class="ri-heart-pulse-line" style="color:#fde68a;"></i> Naadi Parikshan</button>
+            <button class="btn-secondary" onclick="document.getElementById('home-b2b-solutions')?.scrollIntoView({behavior:'smooth'})" style="border-color:rgba(253,230,138,0.65);color:#fde68a;"><i class="ri-hospital-line"></i> Hospital &amp; B2B</button>
           </div>
         </div>
         <div class="hero-image-panel">
@@ -412,8 +412,8 @@
             <div class="b2b-hero-badge"><i class="ri-building-2-line"></i> B2B INSTITUTIONAL &amp; HOSPITAL CONSULTANCY DIVISION</div>
             <h2>VedNidan Healthcare Solutions — हॉस्पिटल ग्रोथ एवं NABH सपोर्ट</h2>
             <p>अपने हॉस्पिटल, नर्सिंग होम या आयुर्वेदिक फार्मा ब्रांड को नई ऊँचाइयों पर ले जाएँ। हमारी विशेषज्ञ टीम प्रोजेक्ट प्लानिंग, NABH एक्रेडिटेशन, GIC/TPA कैशलेस इम्पैनलमेंट, E-Aushadhi और लाइसेंसिंग में संपूर्ण सहयोग प्रदान करती है।</p>
-            <div style="margin-top:14px;display:inline-flex;align-items:center;gap:12px;background:rgba(0,0,0,0.22);padding:8px 16px;border-radius:10px;font-size:13px;">
-              <span><strong>B2B Direct Desk (Kota, Rajasthan):</strong></span>
+            <div style="margin-top:16px;display:inline-flex;align-items:center;gap:12px;background:rgba(0,0,0,0.28);border:1px solid rgba(253,230,138,0.4);padding:9px 18px;border-radius:10px;font-size:13px;color:#ffffff;">
+              <span><strong style="color:#ffffff;">B2B Direct Desk (Kota, Rajasthan):</strong></span>
               <a href="tel:+918000108726" style="color:#fde68a;font-weight:800;text-decoration:none;"><i class="ri-phone-fill"></i> +91 80001 08726</a>
             </div>
           </div>
@@ -619,17 +619,17 @@
         <div class="reader-panel">
           <div class="reader-header">
             <h2 class="reader-title">Prescription Reader</h2>
-            <p class="reader-subtitle">Upload a photo of your doctor's slip or handwritten prescription. Our AI OCR engine will identify the medicines and add them to your cart instantly.</p>
+            <p class="reader-subtitle">Upload ANY prescription (photo or PDF — VedNidan AI report or external clinic/allopathic slip). Our AI engine detects prescribed medicines and therapies so you can add medicines to cart or book a therapist in one click.</p>
           </div>
           
           <!-- Upload Zone -->
           <div class="upload-zone" id="drop-upload-zone">
             <div class="upload-icon"><i class="ri-file-upload-line"></i></div>
-            <div class="upload-text">Drag & Drop prescription image here</div>
-            <div class="upload-subtext">Supports JPG, PNG, WEBP (Max 5MB)</div>
+            <div class="upload-text">Drag &amp; Drop prescription image or PDF here</div>
+            <div class="upload-subtext">Supports JPG, PNG, WEBP &amp; PDF (Max 10MB)</div>
             <p style="color: var(--text-muted);">or</p>
-            <button class="btn-primary">Browse Files</button>
-            <input type="file" class="file-input" id="file-uploader-input" accept="image/*">
+            <button type="button" class="btn-primary">Browse Files</button>
+            <input type="file" class="file-input" id="file-uploader-input" accept="image/*,.pdf,application/pdf">
           </div>
 
           <!-- Test Sample Prescription -->
@@ -681,14 +681,17 @@
             <!-- Summary pill badges -->
             <div id="ocr-summary-counts" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
 
-            <p style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Raw OCR Text:</p>
+            <p style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Extracted Prescription Summary:</p>
             <div class="ocr-raw-text-details" id="ocr-raw-text">
-              <!-- Raw OCR results text -->
+              <!-- Extracted text summary -->
             </div>
 
             <div class="scan-results-list" id="ocr-matched-list">
               <!-- Matched & OOS product rows render here -->
             </div>
+
+            <!-- Therapy section - shown when therapies detected in prescription -->
+            <div id="ocr-therapy-section" style="display:none;"></div>
 
             <button class="btn-primary add-selected-btn" id="ocr-add-selected-btn">
               <i class="ri-shopping-cart-2-line"></i> Add Selected Available Medicines to Cart
@@ -1126,48 +1129,8 @@
 
   </main>
 
-  <!-- Global Footer with Direct Links to Provider & Admin Portals -->
-  <footer style="background: #0f1c16; color: #94a3b8; padding: 45px 20px 25px; border-top: 1px solid rgba(207,168,92,0.2); font-size: 13px;">
-    <div style="max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 30px; margin-bottom: 30px;">
-      <div>
-        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-          <img src="assets/vednidan-logo-transparent.png" alt="VedNidan" style="height: 40px; width: auto; background: white; border-radius: 6px; padding: 2px;">
-          <h4 style="margin: 0; color: #ffffff; font-size: 18px; font-weight: 800;">VedNidan <span style="color: #cfa85c;">Healthcare</span></h4>
-        </div>
-        <p style="line-height: 1.6; color: #94a3b8; margin: 0 0 10px;">Authentic Ayurvedic formulations, AI consultation, Naadi Parikshan, verified doctor appointments &amp; Hospital B2B Solutions.</p>
-        <div style="font-size: 12px; color: #cbd5e1; line-height: 1.7;">
-          <div><i class="ri-map-pin-2-line" style="color: #4ade80;"></i> 285 A, Shreenathpuram, Kota, Rajasthan, India</div>
-          <div><i class="ri-whatsapp-line" style="color: #4ade80;"></i> Pharmacy &amp; Orders: <a href="tel:+919772915042" style="color:#fde68a;text-decoration:none;font-weight:700;">+91 97729 15042</a></div>
-          <div><i class="ri-hospital-line" style="color: #cfa85c;"></i> Hospital &amp; NABH B2B Desk: <a href="tel:+918000108726" style="color:#fde68a;text-decoration:none;font-weight:700;">+91 80001 08726</a></div>
-        </div>
-      </div>
 
-      <div>
-        <h5 style="color: #ffffff; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 14px;">Quick Portals</h5>
-        <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px;">
-          <li><a href="/provider.html" style="color: #4ade80; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700;"><i class="ri-nurse-line"></i> Doctor &amp; Therapist Portal</a></li>
-          <li><a href="/admin" style="color: #cfa85c; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700;"><i class="ri-shield-keyhole-line"></i> Admin Management Panel</a></li>
-          <li><a href="#" onclick="switchUnifiedBookingTab('doctor'); return false;" style="color: #cbd5e1; text-decoration: none;">Book Ayurvedic Doctor</a></li>
-          <li><a href="#" onclick="switchUnifiedBookingTab('therapist'); return false;" style="color: #cbd5e1; text-decoration: none;">Book Panchakarma Therapist</a></li>
-        </ul>
-      </div>
 
-      <div>
-        <h5 style="color: #ffffff; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 14px;">Direct Portals</h5>
-        <div style="display: flex; flex-direction: column; gap: 10px;">
-          <a href="/provider.html" class="btn-primary" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; font-size: 13px; text-decoration: none; border-radius: 8px; background: #27ae60;">
-            <i class="ri-stethoscope-line"></i> Practitioner Workspace Login
-          </a>
-          <a href="/admin" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; font-size: 13px; text-decoration: none; border-radius: 8px; background: rgba(207,168,92,0.15); color: #cfa85c; border: 1px solid rgba(207,168,92,0.4); font-weight: 700;">
-            <i class="ri-dashboard-3-line"></i> Open Admin Control Panel
-          </a>
-        </div>
-      </div>
-    </div>
-    <div style="max-width: 1200px; margin: 0 auto; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 18px; text-align: center; font-size: 12px;">
-      &copy; 2026 VedNidan Healthcare &amp; Herbals. All rights reserved.
-    </div>
-  </footer>
 
   <!-- Sliding Cart Drawer (Hidden by default) -->
   <div class="cart-backdrop" id="cart-drawer-backdrop">
@@ -1666,47 +1629,47 @@
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toast-wrapper"></div>
 
-  <!-- Footer -->
+  <!-- Unified Footer -->
   <footer class="main-footer">
     <div class="footer-grid">
       <div class="footer-brand">
         <div class="footer-brand-header">
-          <img src="assets/vednidan-logo-transparent.png" alt="VedNidan Healthcare" class="footer-logo-img">
+          <img src="assets/vednidan-logo-transparent.png" alt="VedNidan Healthcare" class="footer-logo-img" style="background:#ffffff;border-radius:10px;padding:4px;">
           <div>
-            <div class="footer-brand-title" style="font-size:22px; font-weight:800; font-family:var(--font-heading);"><span style="color:#4ade80;">Ved</span><span style="color:#f59e0b;">nidan</span></div>
-            <div class="footer-brand-tagline" style="font-size:10px; color:#94a3b8; letter-spacing:2px; font-weight:700;">HEALTHCARE & AYURVEDA</div>
+            <div class="footer-brand-title" style="font-size:22px; font-weight:800; font-family:var(--font-heading);"><span style="color:#ffffff;">Ved</span><span style="color:#4ade80;">Nidan</span> <span style="color:#cfa85c;">Healthcare</span></div>
+            <div class="footer-brand-tagline" style="font-size:10px; color:#94a3b8; letter-spacing:2px; font-weight:700;">HEALTHCARE &amp; AYURVEDA</div>
           </div>
         </div>
-        <p>Combining the purity of ancient Himalayan Ayurveda with the precision of modern clinical testing.</p>
-        <p>© 2026 VedNidan Healthcare Inc. All rights reserved.</p>
+        <p style="color:#cbd5e1;line-height:1.65;">Authentic Ayurvedic formulations, AI consultation, Naadi Parikshan, verified doctor appointments &amp; Hospital B2B Solutions — blending Himalayan Ayurveda with modern clinical precision.</p>
+        <p style="font-size:12px;color:#94a3b8;">&copy; 2026 VedNidan Healthcare &amp; Herbals. All rights reserved.</p>
       </div>
       <div class="footer-links-col">
         <h4>Explore</h4>
         <ul class="footer-links">
-          <li><a href="#" onclick="document.getElementById('nav-shop').click(); return false;">Shop Remedies</a></li>
-          <li><a href="#" onclick="document.getElementById('nav-doctor').click(); return false;">AI Doctor Consult</a></li>
-          <li><a href="#" onclick="document.getElementById('nav-naadi').click(); return false;">Naadi Parikshan Quiz</a></li>
-          <li><a href="#" onclick="document.getElementById('nav-b2b').click(); return false;">Hospital &amp; B2B Solutions</a></li>
-          <li><a href="#" onclick="document.getElementById('nav-reader').click(); return false;">Upload Prescription</a></li>
-          <li><a href="#" onclick="document.getElementById('nav-booking').click(); return false;">Book Doctor</a></li>
-          <li><a href="#" onclick="document.getElementById('nav-therapist').click(); return false;">Book Therapist</a></li>
+          <li><a href="#" onclick="App.navigateTo('shop-page'); return false;">Shop Remedies</a></li>
+          <li><a href="#" onclick="App.navigateTo('doctor-page'); return false;">AI Doctor Consult</a></li>
+          <li><a href="#" onclick="App.scrollToHomeSection('home-naadi-quiz'); return false;">Naadi Parikshan Quiz</a></li>
+          <li><a href="#" onclick="App.scrollToHomeSection('home-b2b-solutions'); return false;">Hospital &amp; B2B Solutions</a></li>
+          <li><a href="#" onclick="App.navigateTo('reader-page'); return false;">Upload Prescription</a></li>
+          <li><a href="#" onclick="switchUnifiedBookingTab('doctor'); return false;">Book Doctor</a></li>
+          <li><a href="#" onclick="switchUnifiedBookingTab('therapist'); return false;">Book Therapist</a></li>
         </ul>
       </div>
       <div class="footer-links-col">
         <h4>Contact Us</h4>
-        <ul class="footer-links">
-          <li><i class="ri-map-pin-2-line" style="color:#4ade80;"></i> 285 A, Shreenathpuram, Kota, Rajasthan, India</li>
-          <li><a href="tel:+919772915042"><i class="ri-whatsapp-line" style="color:#4ade80;"></i> Pharmacy &amp; Orders: +91 97729 15042</a></li>
-          <li><a href="tel:+918000108726"><i class="ri-hospital-line" style="color:#f59e0b;"></i> Hospital &amp; NABH Desk: +91 80001 08726</a></li>
+        <ul class="footer-links" style="color:#cbd5e1;font-size:13px;line-height:1.6;">
+          <li style="display:flex;align-items:flex-start;gap:8px;"><i class="ri-map-pin-2-line" style="color:#4ade80;margin-top:3px;flex-shrink:0;"></i> <span>285 A, Shreenathpuram, Kota, Rajasthan, India</span></li>
+          <li><a href="tel:+919772915042" style="display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;"><i class="ri-whatsapp-line" style="color:#4ade80;"></i> Pharmacy: <strong style="color:#fde68a;">+91 97729 15042</strong></a></li>
+          <li><a href="tel:+918000108726" style="display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;"><i class="ri-hospital-line" style="color:#cfa85c;"></i> Hospital &amp; NABH Desk: <strong style="color:#fde68a;">+91 80001 08726</strong></a></li>
         </ul>
       </div>
       <div class="footer-newsletter">
-        <h4>Subscribe & Save</h4>
+        <h4>Subscribe &amp; Save</h4>
         <p>Subscribe to receive Ayurvedic wellness newsletters and get 15% off your next purchase.</p>
-        <div class="newsletter-form">
-          <input type="email" placeholder="Your Email Address" class="newsletter-input" required>
-          <button class="newsletter-btn">Join</button>
-        </div>
+        <form class="newsletter-form" onsubmit="return App.subscribeNewsletter(event)">
+          <input type="email" id="newsletter-email-input" placeholder="Your Email Address" class="newsletter-input" required>
+          <button type="submit" class="newsletter-btn">Join</button>
+        </form>
       </div>
     </div>
     <div class="footer-bottom">
@@ -1870,17 +1833,17 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- Modular Frontend Scripts -->
-  <script src="js/api.js?v=20261130_01"></script>
-  <script src="js/shop.js?v=20261130_01"></script>
-  <script src="js/cart.js?v=20261130_01"></script>
+  <script src="js/api.js?v=20261130_08"></script>
+  <script src="js/shop.js?v=20261130_08"></script>
+  <script src="js/cart.js?v=20261130_08"></script>
   <script src="js/booking-payment.js?v=20261124_01"></script>
-  <script src="js/doctor.js?v=20261126_01"></script>
-  <script src="js/reader.js?v=20261122_01"></script>
+  <script src="js/doctor.js?v=20261130_08"></script>
+  <script src="js/reader.js?v=20261130_08"></script>
   <script src="js/auth.js?v=20261122_01"></script>
   <script src="js/booking.js?v=20261122_01"></script>
-  <script src="js/therapist-booking.js?v=20261122_01"></script>
+  <script src="js/therapist-booking.js?v=20261130_08"></script>
   <script src="js/tracking.js?v=20261122_01"></script>
-  <script src="js/naadi-b2b.js?v=20261126_05"></script>
-  <script src="js/app.js?v=20261122_01"></script>
+  <script src="js/naadi-b2b.js?v=20261130_08"></script>
+  <script src="js/app.js?v=20261130_08"></script>
 </body>
 </html>
