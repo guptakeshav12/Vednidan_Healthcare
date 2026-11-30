@@ -7,8 +7,11 @@ const productsFilePath = path.join(__dirname, '../data/products.json');
 const DEFAULT_CATEGORIES = [
   { slug: 'vitality', label: 'Vitality & Energy' },
   { slug: 'digestion', label: 'Gut & Digestion' },
-  { slug: 'skincare', label: 'Skin Problems' },
-  { slug: 'haircare', label: 'Hair Problems' },
+  { slug: 'pain-killer', label: 'Pain Killer & Relief' },
+  { slug: 'skin', label: 'Skin Problems' },
+  { slug: 'skincare', label: 'Skincare' },
+  { slug: 'hair', label: 'Hair Problems' },
+  { slug: 'haircare', label: 'Haircare' },
   { slug: 'immunity', label: 'Immunity Boosters' },
   { slug: 'brain', label: 'Brain & Memory' },
   { slug: 'heart', label: 'Heart & Cardiac Care' },
@@ -21,16 +24,38 @@ const DEFAULT_CATEGORIES = [
   { slug: 'healthcare', label: 'General Healthcare' }
 ];
 
-// Always read fresh from products.json so admin additions/edits appear immediately
+let _cachedLocal = null;
+let _cachedMtime = 0;
+
+// Reads products.json efficiently and automatically reloads whenever file changes
 const getLocalProducts = () => {
   try {
+    const stat = fs.statSync(productsFilePath);
+    if (_cachedLocal && stat.mtimeMs === _cachedMtime) {
+      return _cachedLocal;
+    }
     const jsonData = fs.readFileSync(productsFilePath, 'utf-8');
-    return JSON.parse(jsonData);
+    _cachedLocal = JSON.parse(jsonData);
+    _cachedMtime = stat.mtimeMs;
+    return _cachedLocal;
   } catch (e) {
     console.error('[Products] Error reading products.json:', e.message);
     return [];
   }
 };
+
+// Sort so newly added Admin products (id > 10200) appear FIRST (newest first),
+// followed immediately by core flagship products 1..8 and the rest in ascending order.
+function sortProductsForStore(list) {
+  return [...list].sort((a, b) => {
+    const aNew = (a.id || 0) > 10200;
+    const bNew = (b.id || 0) > 10200;
+    if (aNew && !bNew) return -1;
+    if (!aNew && bNew) return 1;
+    if (aNew && bNew) return (b.id || 0) - (a.id || 0);
+    return (a.id || 0) - (b.id || 0);
+  });
+}
 
 function parseCategoriesList(catStr) {
   return String(catStr || '')
@@ -48,9 +73,8 @@ function formatCategoryLabel(slug) {
     .join(' ');
 }
 
-// Helper: serve from local JSON file with filtering + pagination
-function serveFromLocal(res, { page, limit, category, searchQuery, productType }) {
-  let filtered = getLocalProducts();
+function filterAndPaginate(allList, { page, limit, category, searchQuery, productType }) {
+  let filtered = sortProductsForStore(allList);
 
   if (category !== 'all') {
     const target = category.toLowerCase().trim();
@@ -63,7 +87,9 @@ function serveFromLocal(res, { page, limit, category, searchQuery, productType }
     filtered = filtered.filter(p =>
       (p.name || '').toLowerCase().includes(searchQuery) ||
       (p.shortDescription || '').toLowerCase().includes(searchQuery) ||
-      (p.category || '').toLowerCase().includes(searchQuery)
+      (p.longDescription || '').toLowerCase().includes(searchQuery) ||
+      (p.category || '').toLowerCase().includes(searchQuery) ||
+      (Array.isArray(p.ingredients) ? p.ingredients.join(' ').toLowerCase().includes(searchQuery) : false)
     );
   }
 
@@ -72,7 +98,64 @@ function serveFromLocal(res, { page, limit, category, searchQuery, productType }
   const safePage = Math.max(1, Math.min(page, totalPages));
   const paginatedProducts = filtered.slice((safePage - 1) * limit, safePage * limit);
 
-  return res.json({ products: paginatedProducts, page: safePage, limit, totalProducts, totalPages });
+  return { products: paginatedProducts, page: safePage, limit, totalProducts, totalPages };
+}
+
+function mapDbRow(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    price: parseFloat(p.price),
+    originalPrice: p.original_price ? parseFloat(p.original_price) : undefined,
+    image: p.image,
+    rating: parseFloat(p.rating || 4.5),
+    reviewsCount: p.reviews_count || 10,
+    shortDescription: p.short_description || '',
+    longDescription: p.long_description || '',
+    isBestSeller: !!p.is_bestseller,
+    benefits: p.benefits || [],
+    usageDirections: p.usage_directions || '',
+    ingredients: p.ingredients || []
+  };
+}
+
+// Helper: fetch merged catalog from local JSON + PostgreSQL/Supabase (DB rows override/add by id)
+async function getMergedCatalog() {
+  const map = new Map();
+  getLocalProducts().forEach(p => {
+    if (p && p.id != null) map.set(Number(p.id), p);
+  });
+
+  let loadedFromDb = false;
+  if (pool) {
+    try {
+      const result = await pool.query('SELECT * FROM products');
+      if (result.rows && result.rows.length > 0) {
+        result.rows.forEach(r => {
+          const mapped = mapDbRow(r);
+          map.set(Number(mapped.id), mapped);
+        });
+        loadedFromDb = true;
+      }
+    } catch (dbErr) {
+      // Quietly fall back
+    }
+  }
+
+  if (!loadedFromDb && isConfigured && supabase) {
+    try {
+      const { data: sbRows, error } = await supabase.from('products').select('*');
+      if (!error && Array.isArray(sbRows) && sbRows.length > 0) {
+        sbRows.forEach(r => {
+          const mapped = mapDbRow(r);
+          map.set(Number(mapped.id), mapped);
+        });
+      }
+    } catch (e) {}
+  }
+
+  return Array.from(map.values());
 }
 
 exports.getProductCategories = async (req, res) => {
@@ -93,18 +176,7 @@ exports.getProductCategories = async (req, res) => {
       }
     } catch (e) {}
 
-    let productsList = [];
-    if (pool) {
-      try {
-        const result = await pool.query('SELECT DISTINCT category FROM products');
-        productsList = result.rows;
-      } catch (e) {
-        productsList = getLocalProducts();
-      }
-    } else {
-      productsList = getLocalProducts();
-    }
-
+    const productsList = await getMergedCatalog();
     productsList.forEach(p => {
       parseCategoriesList(p.category).forEach(slug => {
         if (!categoryMap.has(slug)) {
@@ -123,130 +195,15 @@ exports.getProductCategories = async (req, res) => {
 
 exports.getAllProducts = async (req, res) => {
   try {
-    let page = parseInt(req.query.page) || 1;
-    let limit = parseInt(req.query.limit) || 12;
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 12;
     const category = (req.query.category || 'all').toLowerCase().trim();
     const searchQuery = (req.query.search || '').toLowerCase().trim();
     const productType = (req.query.type || 'all').toLowerCase().trim();
 
-    const params = { page, limit, category, searchQuery, productType };
-
-    // Try PostgreSQL pool first
-    if (pool) {
-      try {
-        let countQuery = 'SELECT COUNT(*) FROM products WHERE 1=1';
-        let dataQuery = 'SELECT * FROM products WHERE 1=1';
-        const vals = [];
-        let idx = 1;
-
-        if (category !== 'all') {
-          const catCondition = `EXISTS (SELECT 1 FROM unnest(string_to_array(LOWER(category), ',')) AS c WHERE TRIM(c) = $${idx})`;
-          countQuery += ` AND ${catCondition}`;
-          dataQuery  += ` AND ${catCondition}`;
-          vals.push(category); idx++;
-        }
-        if (productType !== 'all') {
-          countQuery += ` AND LOWER(name) LIKE $${idx}`;
-          dataQuery  += ` AND LOWER(name) LIKE $${idx}`;
-          vals.push(`%${productType}%`); idx++;
-        }
-        if (searchQuery) {
-          countQuery += ` AND (LOWER(name) LIKE $${idx} OR LOWER(short_description) LIKE $${idx} OR LOWER(category) LIKE $${idx})`;
-          dataQuery  += ` AND (LOWER(name) LIKE $${idx} OR LOWER(short_description) LIKE $${idx} OR LOWER(category) LIKE $${idx})`;
-          vals.push(`%${searchQuery}%`); idx++;
-        }
-
-        const offset = (page - 1) * limit;
-        dataQuery += ` ORDER BY id DESC LIMIT $${idx} OFFSET $${idx + 1}`;
-        const dataVals = [...vals, limit, offset];
-
-        const [countRes, dataRes] = await Promise.all([
-          pool.query(countQuery, vals),
-          pool.query(dataQuery, dataVals)
-        ]);
-
-        const totalProducts = parseInt(countRes.rows[0].count);
-        const totalPages = Math.ceil(totalProducts / limit) || 1;
-
-        // Map snake_case DB fields to camelCase for frontend
-        const products = dataRes.rows.map(p => ({
-          id: p.id,
-          name: p.name,
-          category: p.category,
-          price: parseFloat(p.price),
-          image: p.image,
-          rating: parseFloat(p.rating),
-          reviewsCount: p.reviews_count,
-          shortDescription: p.short_description,
-          longDescription: p.long_description,
-          isBestSeller: p.is_bestseller,
-          benefits: p.benefits || [],
-          usageDirections: p.usage_directions,
-          ingredients: p.ingredients || []
-        }));
-
-        // If DB has no products yet, fall back to local JSON
-        if (totalProducts === 0) {
-          return serveFromLocal(res, params);
-        }
-
-        return res.json({ products, page, limit, totalProducts, totalPages });
-      } catch (dbErr) {
-        console.error('[Products DB Error]', dbErr.message);
-        // Fall through to local JSON
-      }
-    }
-
-    // Fallback 2: Supabase JS REST API if pool failed
-    if (isConfigured && supabase) {
-      try {
-        const { data: sbRows, error: sbErr } = await supabase
-          .from('products')
-          .select('*')
-          .order('id', { ascending: false });
-        if (!sbErr && Array.isArray(sbRows) && sbRows.length > 0) {
-          let mapped = sbRows.map(p => ({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-            price: parseFloat(p.price),
-            image: p.image,
-            rating: parseFloat(p.rating || 4.5),
-            reviewsCount: p.reviews_count || 0,
-            shortDescription: p.short_description || '',
-            longDescription: p.long_description || '',
-            isBestSeller: p.is_bestseller,
-            benefits: p.benefits || [],
-            usageDirections: p.usage_directions || '',
-            ingredients: p.ingredients || []
-          }));
-          if (category !== 'all') {
-            mapped = mapped.filter(p => parseCategoriesList(p.category).includes(category));
-          }
-          if (productType !== 'all') {
-            mapped = mapped.filter(p => (p.name || '').toLowerCase().includes(productType));
-          }
-          if (searchQuery) {
-            mapped = mapped.filter(p =>
-              (p.name || '').toLowerCase().includes(searchQuery) ||
-              (p.shortDescription || '').toLowerCase().includes(searchQuery) ||
-              (p.category || '').toLowerCase().includes(searchQuery)
-            );
-          }
-          const totalProducts = mapped.length;
-          const totalPages = Math.ceil(totalProducts / limit) || 1;
-          const safePage = Math.max(1, Math.min(page, totalPages));
-          const paginatedProducts = mapped.slice((safePage - 1) * limit, safePage * limit);
-          return res.json({ products: paginatedProducts, page: safePage, limit, totalProducts, totalPages });
-        }
-      } catch (sbCatchErr) {
-        console.error('[Products Supabase Error]', sbCatchErr.message);
-      }
-    }
-
-    // Fallback 3: local JSON file
-    return serveFromLocal(res, params);
-
+    const catalog = await getMergedCatalog();
+    const payload = filterAndPaginate(catalog, { page, limit, category, searchQuery, productType });
+    return res.json(payload);
   } catch (error) {
     console.error('[Products] Unexpected error:', error);
     res.status(500).json({ message: 'Error retrieving products data' });
@@ -256,41 +213,12 @@ exports.getAllProducts = async (req, res) => {
 exports.getProductById = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-
-    // Try PostgreSQL pool
-    if (pool) {
-      try {
-        const result = await pool.query('SELECT * FROM products WHERE id = $1 LIMIT 1', [id]);
-        if (result.rowCount > 0) {
-          const p = result.rows[0];
-          return res.json({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-            price: parseFloat(p.price),
-            image: p.image,
-            rating: parseFloat(p.rating),
-            reviewsCount: p.reviews_count,
-            shortDescription: p.short_description,
-            longDescription: p.long_description,
-            isBestSeller: p.is_bestseller,
-            benefits: p.benefits || [],
-            usageDirections: p.usage_directions,
-            ingredients: p.ingredients || []
-          });
-        }
-      } catch (dbErr) {
-        console.error('[Product Detail DB Error]', dbErr.message);
-      }
-    }
-
-    // Fallback: local JSON
-    const product = getLocalProducts().find(p => p.id === id);
+    const catalog = await getMergedCatalog();
+    const product = catalog.find(p => Number(p.id) === id);
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
     }
     return res.json(product);
-
   } catch (error) {
     console.error('[Product Detail] Error:', error);
     res.status(500).json({ message: 'Error retrieving product detail' });

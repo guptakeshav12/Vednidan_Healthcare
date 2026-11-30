@@ -86,7 +86,11 @@ const Shop = {
   },
 
   setSearchQuery(query) {
-    this.searchQuery = query.toLowerCase().trim();
+    this.searchQuery = String(query || '').toLowerCase().trim();
+    const topSearch = document.getElementById('search-bar');
+    const shopSearch = document.getElementById('shop-medicine-search');
+    if (topSearch && topSearch.value !== query) topSearch.value = query;
+    if (shopSearch && shopSearch.value !== query) shopSearch.value = query;
     this.currentPage = 1; // Reset to page 1
     this.fetchProducts();
   },

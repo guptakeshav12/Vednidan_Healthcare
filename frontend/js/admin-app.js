@@ -835,8 +835,11 @@ window.switchTab = (tabName) => {
 const PRODUCT_CATEGORIES_CATALOG = [
   { slug: 'vitality', label: 'Vitality & Energy' },
   { slug: 'digestion', label: 'Gut & Digestion' },
-  { slug: 'skincare', label: 'Skin Problems' },
-  { slug: 'haircare', label: 'Hair Problems' },
+  { slug: 'pain-killer', label: 'Pain Killer & Relief' },
+  { slug: 'skin', label: 'Skin Problems' },
+  { slug: 'skincare', label: 'Skincare' },
+  { slug: 'hair', label: 'Hair Problems' },
+  { slug: 'haircare', label: 'Haircare' },
   { slug: 'immunity', label: 'Immunity Boosters' },
   { slug: 'brain', label: 'Brain & Memory' },
   { slug: 'heart', label: 'Heart & Cardiac Care' },
@@ -1002,8 +1005,9 @@ window.handleProductFormSubmit = async (event) => {
     alert('Please select at least one disease/health category for this product.');
     return;
   }
+  const urlFallbackVal = (document.getElementById('product-image-url-fallback')?.value || '').trim();
   const price = document.getElementById('product-price').value;
-  const image = document.getElementById('product-image').value;
+  const image = urlFallbackVal || document.getElementById('product-image').value || 'assets/vednidan-logo-clean.png';
   const shortDescription = document.getElementById('product-short-desc').value;
   const longDescription = document.getElementById('product-long-desc').value;
   const isBestSeller = document.getElementById('product-bestseller').checked;
@@ -1015,7 +1019,7 @@ window.handleProductFormSubmit = async (event) => {
     name, category, price, image, shortDescription, longDescription, isBestSeller, benefits, usageDirections, ingredients
   };
 
-  const url = id ? `/api/admin/products/${id}` : '/api/admin/products';
+  const url = id ? `${ADMIN_API}/admin/products/${id}` : `${ADMIN_API}/admin/products`;
   const method = id ? 'PUT' : 'POST';
 
   try {
@@ -1782,34 +1786,57 @@ function initProductImageUpload() {
       return;
     }
 
-    // Show local preview immediately
-    const localUrl = URL.createObjectURL(file);
-    showPreview(localUrl);
+    if (statusDiv) { statusDiv.style.display = 'block'; statusDiv.textContent = 'Processing & optimizing image...'; statusDiv.style.color = '#94a3b8'; }
 
-    // Upload to server
-    if (statusDiv) { statusDiv.style.display = 'block'; statusDiv.textContent = 'Uploading...'; statusDiv.style.color = '#94a3b8'; }
-
+    // Compress image into self-contained JPEG Data URL so it ALWAYS persists in DB/JSON (even across Render restarts)
     try {
-      const formData = new FormData();
-      formData.append('productImage', file);
-
-      const res = await fetch(ADMIN_API + '/admin/upload-product-image', {
-        method: 'POST',
-        body: formData,
+      const compressedDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 520;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.82));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
       });
 
-      const data = await res.json();
-      if (data.success && data.imageUrl) {
-        hiddenUrl.value = data.imageUrl;
-        showPreview(data.imageUrl);
-        if (statusDiv) { statusDiv.textContent = '✓ Image uploaded successfully!'; statusDiv.style.color = '#22c55e'; }
-      } else {
-        throw new Error(data.message || 'Upload failed');
-      }
+      hiddenUrl.value = compressedDataUrl;
+      showPreview(compressedDataUrl);
+      if (statusDiv) { statusDiv.textContent = '✓ Image ready & saved permanently!'; statusDiv.style.color = '#22c55e'; }
     } catch (err) {
-      console.error('Image upload error:', err);
-      // Keep the local preview but flag as not saved
-      if (statusDiv) { statusDiv.textContent = '⚠ Could not upload to server — image may not persist after server restart.'; statusDiv.style.color = '#f59e0b'; }
+      console.error('Image processing error:', err);
+      // Fallback to server upload
+      try {
+        const formData = new FormData();
+        formData.append('productImage', file);
+        const res = await fetch(ADMIN_API + '/admin/upload-product-image', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (data.success && data.imageUrl) {
+          hiddenUrl.value = data.imageUrl;
+          showPreview(data.imageUrl);
+          if (statusDiv) { statusDiv.textContent = '✓ Image uploaded to server!'; statusDiv.style.color = '#22c55e'; }
+        }
+      } catch (e2) {
+        if (statusDiv) { statusDiv.textContent = '⚠ Image processing failed. Please paste an image URL below.'; statusDiv.style.color = '#f59e0b'; }
+      }
     }
   }
 

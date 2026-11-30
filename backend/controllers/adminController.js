@@ -355,7 +355,7 @@ exports.updateOrderStatus = async (req, res) => {
   }
 };
 
-// 9. Products CRUD
+// 9. Products CRUD (syncs PostgreSQL pool, Supabase REST, and local products.json together)
 exports.createProduct = async (req, res) => {
   try {
     const { name, category, price, image, rating, reviewsCount, shortDescription, longDescription, isBestSeller, benefits, usageDirections, ingredients } = req.body;
@@ -364,61 +364,90 @@ exports.createProduct = async (req, res) => {
       return res.status(400).json({ message: 'Product name, category, and price are required' });
     }
 
-    if (!isConfigured) {
-      const products = readFileHelper(productsFilePath);
-      const newProduct = {
-        id: products.length > 0 ? Math.max(...products.map(p => p.id)) + 1 : 1,
-        name, category, price: parseFloat(price), image, rating: parseFloat(rating || 4.5), reviewsCount: parseInt(reviewsCount || 10),
-        shortDescription, longDescription, isBestSeller: !!isBestSeller, benefits: benefits || [], usageDirections, ingredients: ingredients || []
-      };
-      products.unshift(newProduct);
-      writeFileHelper(productsFilePath, products);
-      return res.status(201).json({ success: true, product: newProduct });
+    const products = readFileHelper(productsFilePath, []);
+    let maxLocalId = products.length > 0 ? Math.max(...products.map(p => Number(p.id) || 0)) : 10200;
+    let maxDbId = 10200;
+
+    if (pool) {
+      try {
+        const dbMax = await pool.query('SELECT COALESCE(MAX(id), 0) AS max_id FROM products');
+        if (dbMax.rows[0]) maxDbId = Number(dbMax.rows[0].max_id) || 0;
+      } catch (e) {}
+    } else if (isConfigured && supabase) {
+      try {
+        const { data: maxIdData } = await supabase.from('products').select('id').order('id', { ascending: false }).limit(1);
+        if (maxIdData && maxIdData.length > 0) maxDbId = Number(maxIdData[0].id) || 0;
+      } catch (e) {}
     }
 
-    const { data: maxIdData } = await supabase.from('products').select('id').order('id', { ascending: false }).limit(1);
-    const nextId = maxIdData && maxIdData.length > 0 ? maxIdData[0].id + 1 : 1;
+    const nextId = Math.max(maxLocalId, maxDbId, 10200) + 1;
+    const safeImage = (image && String(image).trim()) ? String(image).trim() : 'assets/vednidan-logo-clean.png';
 
     const newProduct = {
       id: nextId,
-      name, category,
+      name: String(name).trim(),
+      category: String(category).trim(),
       price: parseFloat(price),
-      image: image || "https://images.unsplash.com/photo-1607613009820-a29f7bb81c04?auto=format&fit=crop&q=80&w=300",
-      rating: parseFloat(rating || 4.5),
-      reviews_count: parseInt(reviewsCount || 10),
-      short_description: shortDescription || "",
-      long_description: longDescription || "",
-      is_bestseller: !!isBestSeller,
-      benefits: benefits || [],
-      usage_directions: usageDirections || "",
-      ingredients: ingredients || []
+      originalPrice: Math.round(parseFloat(price) * 1.15),
+      image: safeImage,
+      rating: parseFloat(rating || 4.8),
+      reviewsCount: parseInt(reviewsCount || 12),
+      shortDescription: shortDescription || '',
+      longDescription: longDescription || shortDescription || '',
+      isBestSeller: !!isBestSeller,
+      benefits: Array.isArray(benefits) ? benefits : [],
+      usageDirections: usageDirections || '',
+      ingredients: Array.isArray(ingredients) ? ingredients : []
     };
 
-    const { data: dbProduct, error } = await supabase.from('products').insert(newProduct).select('*').single();
-    if (error) throw error;
+    // 1. Save to local JSON immediately (unshift so it is first)
+    products.unshift(newProduct);
+    writeFileHelper(productsFilePath, products);
 
-    // Also mirror into local products.json so any JSON fallback stays synced
-    try {
-      const localProducts = readFileHelper(productsFilePath, []);
-      localProducts.unshift({
-        id: dbProduct.id,
-        name: dbProduct.name,
-        category: dbProduct.category,
-        price: parseFloat(dbProduct.price),
-        image: dbProduct.image,
-        rating: parseFloat(dbProduct.rating || 4.5),
-        reviewsCount: dbProduct.reviews_count || 10,
-        shortDescription: dbProduct.short_description || '',
-        longDescription: dbProduct.long_description || '',
-        isBestSeller: !!dbProduct.is_bestseller,
-        benefits: dbProduct.benefits || [],
-        usageDirections: dbProduct.usage_directions || '',
-        ingredients: dbProduct.ingredients || []
-      });
-      writeFileHelper(productsFilePath, localProducts);
-    } catch (syncErr) {}
+    // 2. Sync to PostgreSQL pool directly if reachable
+    if (pool) {
+      try {
+        await pool.query(
+          `INSERT INTO products (id, name, category, price, image, rating, reviews_count, short_description, long_description, is_bestseller, benefits, usage_directions, ingredients)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+           ON CONFLICT (id) DO UPDATE SET
+             name = EXCLUDED.name, category = EXCLUDED.category, price = EXCLUDED.price, image = EXCLUDED.image,
+             short_description = EXCLUDED.short_description, long_description = EXCLUDED.long_description,
+             is_bestseller = EXCLUDED.is_bestseller, benefits = EXCLUDED.benefits,
+             usage_directions = EXCLUDED.usage_directions, ingredients = EXCLUDED.ingredients`,
+          [
+            newProduct.id, newProduct.name, newProduct.category, newProduct.price, newProduct.image,
+            newProduct.rating, newProduct.reviewsCount, newProduct.shortDescription, newProduct.longDescription,
+            newProduct.isBestSeller, newProduct.benefits, newProduct.usageDirections, newProduct.ingredients
+          ]
+        );
+      } catch (poolErr) {
+        console.warn('[Admin CreateProduct Pool Sync Notice]', poolErr.message);
+      }
+    }
 
-    res.status(201).json({ success: true, message: 'Product added successfully', product: dbProduct });
+    // 3. Also sync via Supabase REST if configured
+    if (isConfigured && supabase) {
+      try {
+        await supabase.from('products').upsert({
+          id: newProduct.id,
+          name: newProduct.name,
+          category: newProduct.category,
+          price: newProduct.price,
+          image: newProduct.image,
+          rating: newProduct.rating,
+          reviews_count: newProduct.reviewsCount,
+          short_description: newProduct.shortDescription,
+          long_description: newProduct.longDescription,
+          is_bestseller: newProduct.isBestSeller,
+          benefits: newProduct.benefits,
+          usage_directions: newProduct.usageDirections,
+          ingredients: newProduct.ingredients
+        });
+      } catch (sbErr) {}
+    }
+
+    res.status(201).json({ success: true, message: 'Product added successfully', product: newProduct });
   } catch (error) {
     console.error('Error creating product:', error);
     res.status(500).json({ message: 'Error adding new product' });
@@ -430,11 +459,11 @@ exports.updateProduct = async (req, res) => {
     const id = parseInt(req.params.id);
     const updates = req.body;
 
-    if (!isConfigured) {
-      const products = readFileHelper(productsFilePath);
-      const index = products.findIndex(p => p.id === id);
-      if (index === -1) return res.status(404).json({ message: 'Product not found' });
+    const products = readFileHelper(productsFilePath, []);
+    const index = products.findIndex(p => Number(p.id) === id);
+    let updatedProduct = null;
 
+    if (index !== -1) {
       products[index] = {
         ...products[index],
         ...updates,
@@ -442,10 +471,9 @@ exports.updateProduct = async (req, res) => {
         isBestSeller: updates.isBestSeller !== undefined ? !!updates.isBestSeller : products[index].isBestSeller
       };
       writeFileHelper(productsFilePath, products);
-      return res.json({ success: true, product: products[index] });
+      updatedProduct = products[index];
     }
 
-    // Map fields
     const dbUpdates = {};
     if (updates.name) dbUpdates.name = updates.name;
     if (updates.category) dbUpdates.category = updates.category;
@@ -453,22 +481,32 @@ exports.updateProduct = async (req, res) => {
     if (updates.image) dbUpdates.image = updates.image;
     if (updates.rating) dbUpdates.rating = parseFloat(updates.rating);
     if (updates.reviewsCount) dbUpdates.reviews_count = parseInt(updates.reviewsCount);
-    if (updates.shortDescription) dbUpdates.short_description = updates.shortDescription;
-    if (updates.longDescription) dbUpdates.long_description = updates.longDescription;
+    if (updates.shortDescription !== undefined) dbUpdates.short_description = updates.shortDescription;
+    if (updates.longDescription !== undefined) dbUpdates.long_description = updates.longDescription;
     if (updates.isBestSeller !== undefined) dbUpdates.is_bestseller = !!updates.isBestSeller;
     if (updates.benefits) dbUpdates.benefits = updates.benefits;
-    if (updates.usageDirections) dbUpdates.usage_directions = updates.usageDirections;
+    if (updates.usageDirections !== undefined) dbUpdates.usage_directions = updates.usageDirections;
     if (updates.ingredients) dbUpdates.ingredients = updates.ingredients;
 
-    const { data: dbProduct, error } = await supabase
-      .from('products')
-      .update(dbUpdates)
-      .eq('id', id)
-      .select('*')
-      .single();
+    if (pool && Object.keys(dbUpdates).length > 0) {
+      try {
+        const keys = Object.keys(dbUpdates);
+        const setClause = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
+        const vals = [...keys.map(k => dbUpdates[k]), id];
+        const pgRes = await pool.query(`UPDATE products SET ${setClause} WHERE id = $${keys.length + 1} RETURNING *`, vals);
+        if (pgRes.rows[0] && !updatedProduct) updatedProduct = pgRes.rows[0];
+      } catch (poolErr) {}
+    }
 
-    if (error) throw error;
-    res.json({ success: true, message: 'Product updated', product: dbProduct });
+    if (isConfigured && supabase && Object.keys(dbUpdates).length > 0) {
+      try {
+        const { data: dbProduct } = await supabase.from('products').update(dbUpdates).eq('id', id).select('*').single();
+        if (dbProduct && !updatedProduct) updatedProduct = dbProduct;
+      } catch (sbErr) {}
+    }
+
+    if (!updatedProduct) return res.status(404).json({ message: 'Product not found' });
+    res.json({ success: true, message: 'Product updated', product: updatedProduct });
   } catch (error) {
     console.error('Error updating product:', error);
     res.status(500).json({ message: 'Error updating product' });
@@ -479,17 +517,20 @@ exports.deleteProduct = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
 
-    if (!isConfigured) {
-      let products = readFileHelper(productsFilePath);
-      const prev = products.length;
-      products = products.filter(p => p.id !== id);
-      if (products.length === prev) return res.status(404).json({ message: 'Product not found' });
+    let products = readFileHelper(productsFilePath, []);
+    const prev = products.length;
+    products = products.filter(p => Number(p.id) !== id);
+    if (products.length !== prev) {
       writeFileHelper(productsFilePath, products);
-      return res.json({ success: true, message: 'Product deleted' });
     }
 
-    const { error } = await supabase.from('products').delete().eq('id', id);
-    if (error) throw error;
+    if (pool) {
+      try { await pool.query('DELETE FROM products WHERE id = $1', [id]); } catch (e) {}
+    }
+    if (isConfigured && supabase) {
+      try { await supabase.from('products').delete().eq('id', id); } catch (e) {}
+    }
+
     res.json({ success: true, message: 'Product deleted successfully' });
   } catch (error) {
     console.error('Error deleting product:', error);
