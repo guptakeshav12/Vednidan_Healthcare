@@ -1,4 +1,4 @@
-// Admin Panel Dashboard Engine
+﻿// Admin Panel Dashboard Engine
 
 // === CATALOG CONTROLS: LEFT-TO-RIGHT SCROLLING, FILTERING & DETAIL VIEW ===
 
@@ -375,7 +375,7 @@ const AdminApp = {
           <td><strong>#${o.id}</strong></td>
           <td>${o.customerName}</td>
           <td>${o.items.map(i => `${i.name} (x${i.quantity})`).join(', ')}</td>
-          <td>â‚¹${o.total}</td>
+          <td>₹${o.total}</td>
           <td><span class="badge badge-pending">Pending</span></td>
           <td>${new Date(o.orderedAt).toLocaleDateString()}</td>
         </tr>
@@ -453,7 +453,7 @@ const AdminApp = {
                 ${o.items.map(i => `<li>${i.name} <strong>(x${i.quantity})</strong></li>`).join('')}
               </ul>
             </td>
-            <td><strong>â‚¹${o.total}</strong></td>
+            <td><strong>₹${o.total}</strong></td>
             <td><span class="badge ${badgeClass}">${o.status}</span></td>
             <td>${new Date(o.orderedAt).toLocaleString()}</td>
             <td>
@@ -614,7 +614,7 @@ const AdminApp = {
         revContainer.innerHTML = analytics.revenueByMonth.map(r => `
           <tr>
             <td><strong>${r.month}</strong></td>
-            <td style="color:var(--admin-success); font-weight:800;">â‚¹${r.revenue.toLocaleString()}</td>
+            <td style="color:var(--admin-success); font-weight:800;">₹${r.revenue.toLocaleString()}</td>
           </tr>
         `).join('');
       }
@@ -644,25 +644,31 @@ const AdminApp = {
 
       const container = document.getElementById('users-table-body');
       if (usersList.length === 0) {
-        container.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--admin-text-muted);">No registered customers found.</td></tr>`;
+        container.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--admin-text-muted);">No registered customers found.</td></tr>`;
         return;
       }
 
-      container.innerHTML = usersList.map(u => `
+      container.innerHTML = usersList.map(u => {
+        const phoneDisplay = u.phone && u.phone !== '—'
+          ? `+91 ${u.phone}${u.phoneVerified ? ' <span title="OTP Verified" style="color:#10b981;">✓</span>' : ''}`
+          : '<span style="color:var(--admin-text-muted);">—</span>';
+        return `
         <tr>
           <td>#${u.id}</td>
           <td><strong>${u.name}</strong></td>
+          <td>${phoneDisplay}</td>
           <td>${u.email}</td>
           <td>${new Date(u.registeredAt).toLocaleDateString()}</td>
           <td><span style="font-weight:700;">${u.ordersCount} orders</span></td>
-          <td style="color:var(--admin-success); font-weight:800;">â‚¹${u.totalSpend.toLocaleString()}</td>
+          <td style="color:var(--admin-success); font-weight:800;">₹${u.totalSpend.toLocaleString()}</td>
           <td>
             <button class="btn-admin-secondary" style="padding:6px 12px; font-size:12px;" onclick="showUserHistory('${u.email}')">
               <i class="ri-history-line"></i> View History
             </button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     } catch (e) {
       console.error('Error fetching users:', e);
     }
@@ -1298,7 +1304,7 @@ window.showUserHistory = async (email) => {
         </ul>
         <div style="display:flex; justify-content:space-between; font-weight:800; font-size:14px; border-top:1px dashed rgba(255,255,255,0.05); padding-top:10px;">
           <span>Grand Total:</span>
-          <span style="color:var(--admin-accent-gold);">â‚¹${o.total}</span>
+          <span style="color:var(--admin-accent-gold);">₹${o.total}</span>
         </div>
       </div>
     `).join('');
@@ -1596,7 +1602,7 @@ AdminApp.fetchSettings = async function() {
             <button type="button" class="btn-admin-secondary" onclick="AdminApp.switchTab('therapists')"><i class="ri-user-star-line"></i> Therapists Catalog</button>
             <button type="button" class="btn-admin-secondary" onclick="AdminApp.switchTab('partner-accounts')"><i class="ri-shield-user-line"></i> Partner Accounts</button>
             <button type="button" class="btn-admin-secondary" onclick="AdminApp.switchTab('ai-consultations')"><i class="ri-robot-2-line"></i> AI Consultations</button>
-            <button type="button" class="btn-admin-secondary" onclick="logoutAdmin()"><i class="ri-lock-2-line"></i> Lock Admin Panel</button>
+            <button type="button" class="btn-admin-secondary" onclick="logoutAdmin()"><i class="ri-logout-box-r-line"></i> Logout</button>
           </div>
         </div>
 

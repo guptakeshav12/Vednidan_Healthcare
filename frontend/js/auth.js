@@ -2,10 +2,52 @@
 
 const Auth = {
   currentUser: null,
+  otpState: {
+    phone: '',
+    verified: false,
+    verificationToken: '',
+    cooldownTimer: null
+  },
 
   init() {
     this.checkSession();
     this.setupListeners();
+  },
+
+  normalizePhoneInput(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+    if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+    return digits;
+  },
+
+  resetPhoneVerification(keepPhoneInput = true) {
+    this.otpState.verified = false;
+    this.otpState.verificationToken = '';
+    this.otpState.phone = '';
+    if (this.otpState.cooldownTimer) {
+      clearInterval(this.otpState.cooldownTimer);
+      this.otpState.cooldownTimer = null;
+    }
+
+    const phoneInput = document.getElementById('signup-phone');
+    const sendBtn = document.getElementById('signup-send-otp-btn');
+    const otpBox = document.getElementById('signup-otp-box');
+    const otpInput = document.getElementById('signup-otp-input');
+    const verifiedBadge = document.getElementById('signup-phone-verified-badge');
+
+    if (phoneInput) {
+      phoneInput.readOnly = false;
+      if (!keepPhoneInput) phoneInput.value = '';
+    }
+    if (sendBtn) {
+      sendBtn.style.display = 'inline-block';
+      sendBtn.disabled = false;
+      sendBtn.textContent = 'Send OTP';
+    }
+    if (otpBox) otpBox.style.display = 'none';
+    if (otpInput) otpInput.value = '';
+    if (verifiedBadge) verifiedBadge.style.display = 'none';
   },
 
   setupListeners() {
@@ -25,10 +67,17 @@ const Auth = {
     const loginForm = document.getElementById('login-submit-form');
     const signupForm = document.getElementById('signup-submit-form');
 
+    // Signup OTP & Double-Password Controls
+    const sendOtpBtn = document.getElementById('signup-send-otp-btn');
+    const verifyOtpBtn = document.getElementById('signup-verify-otp-btn');
+    const changePhoneBtn = document.getElementById('signup-change-phone-btn');
+    const signupPhoneInput = document.getElementById('signup-phone');
+    const signupPw = document.getElementById('signup-password');
+    const signupConfirmPw = document.getElementById('signup-confirm-password');
+
     if (loginHeaderBtn) {
       loginHeaderBtn.addEventListener('click', () => {
         if (this.currentUser) {
-          // If already logged in, show logout confirmation prompt
           if (confirm(`Logout from ${this.currentUser.name}'s account?`)) {
             this.logout();
           }
@@ -65,6 +114,44 @@ const Auth = {
       });
     }
 
+    // Show/Hide Password Toggles
+    document.querySelectorAll('.auth-pw-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-target');
+        const input = document.getElementById(targetId);
+        if (!input) return;
+        const isPw = input.type === 'password';
+        input.type = isPw ? 'text' : 'password';
+        btn.innerHTML = isPw ? '<i class="ri-eye-line"></i>' : '<i class="ri-eye-off-line"></i>';
+      });
+    });
+
+    // Phone OTP listeners
+    if (sendOtpBtn) {
+      sendOtpBtn.addEventListener('click', () => this.sendSignupOtp());
+    }
+    if (verifyOtpBtn) {
+      verifyOtpBtn.addEventListener('click', () => this.verifySignupOtp());
+    }
+    if (changePhoneBtn) {
+      changePhoneBtn.addEventListener('click', () => {
+        this.resetPhoneVerification(true);
+        if (signupPhoneInput) signupPhoneInput.focus();
+      });
+    }
+    if (signupPhoneInput) {
+      signupPhoneInput.addEventListener('input', () => {
+        if (this.otpState.verified) {
+          this.resetPhoneVerification(true);
+        }
+      });
+    }
+
+    // Live Confirm Password validation
+    const updatePwMatchHint = () => this.checkPasswordMatchUI();
+    if (signupPw) signupPw.addEventListener('input', updatePwMatchHint);
+    if (signupConfirmPw) signupConfirmPw.addEventListener('input', updatePwMatchHint);
+
     // Form Submits
     if (loginForm) {
       loginForm.addEventListener('submit', (e) => {
@@ -78,6 +165,27 @@ const Auth = {
         e.preventDefault();
         this.submitSignup();
       });
+    }
+  },
+
+  checkPasswordMatchUI() {
+    const pw = document.getElementById('signup-password')?.value || '';
+    const cpw = document.getElementById('signup-confirm-password')?.value || '';
+    const hint = document.getElementById('signup-pw-match-hint');
+    if (!hint) return;
+
+    if (!cpw) {
+      hint.style.display = 'none';
+      return;
+    }
+
+    hint.style.display = 'block';
+    if (pw === cpw) {
+      hint.className = 'auth-pw-match-hint match-ok';
+      hint.innerHTML = '<i class="ri-check-line"></i> Passwords match';
+    } else {
+      hint.className = 'auth-pw-match-hint match-err';
+      hint.innerHTML = '<i class="ri-close-line"></i> Passwords do not match';
     }
   },
 
@@ -134,6 +242,7 @@ const Auth = {
               <div class="dropdown-user-meta">
                 <div class="dropdown-user-name">${this.currentUser.name}</div>
                 <div class="dropdown-user-email">${this.currentUser.email}</div>
+                ${this.currentUser.phone ? `<div class="dropdown-user-email" style="color:#047857;font-weight:600;">+91 ${this.currentUser.phone} ✓</div>` : ''}
               </div>
             </div>
             <div class="dropdown-divider"></div>
@@ -565,6 +674,7 @@ const Auth = {
     if (!this.currentUser) return;
     const name = this.currentUser.name || '';
     const email = this.currentUser.email || '';
+    const phone = this.currentUser.phone || '';
 
     // Doctor booking
     const docName = document.getElementById('booking-patient-name');
@@ -581,19 +691,148 @@ const Auth = {
     // Checkout form
     const ckName = document.getElementById('checkout-name');
     const ckEmail = document.getElementById('checkout-email');
+    const ckPhone = document.getElementById('checkout-phone');
     if (ckName && !ckName.value) ckName.value = name;
     if (ckEmail && !ckEmail.value) ckEmail.value = email;
+    if (ckPhone && !ckPhone.value && phone) ckPhone.value = phone;
+  },
+
+  async sendSignupOtp() {
+    const phoneInput = document.getElementById('signup-phone');
+    const sendBtn = document.getElementById('signup-send-otp-btn');
+    const otpBox = document.getElementById('signup-otp-box');
+    const otpHint = document.getElementById('signup-otp-hint');
+    const otpInput = document.getElementById('signup-otp-input');
+
+    const normalized = this.normalizePhoneInput(phoneInput?.value);
+    if (!/^\d{10,15}$/.test(normalized)) {
+      showToast('Please enter a valid 10-digit mobile number first.', 'warning');
+      if (phoneInput) phoneInput.focus();
+      return;
+    }
+
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.textContent = 'Sending...';
+    }
+
+    try {
+      const response = await fetch((window.API_BASE || '/api') + '/auth/send-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: normalized })
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not send OTP');
+
+      this.otpState.phone = data.phone || normalized;
+      this.otpState.verified = false;
+      this.otpState.verificationToken = '';
+
+      if (otpBox) otpBox.style.display = 'block';
+      if (otpHint) {
+        otpHint.innerHTML = data.demoOtp
+          ? `OTP sent to <strong>+91 ${this.otpState.phone}</strong> &bull; Verification Code: <strong style="color:#065f46;font-size:13px;">${data.demoOtp}</strong>`
+          : `Enter the 6-digit OTP sent via SMS to <strong>+91 ${this.otpState.phone}</strong>`;
+      }
+      if (otpInput) otpInput.focus();
+
+      showToast(data.message || 'OTP sent to your mobile number!', 'success');
+
+      // Resend countdown (20s)
+      let seconds = 20;
+      if (this.otpState.cooldownTimer) clearInterval(this.otpState.cooldownTimer);
+      this.otpState.cooldownTimer = setInterval(() => {
+        seconds -= 1;
+        if (!sendBtn) return;
+        if (seconds <= 0) {
+          clearInterval(this.otpState.cooldownTimer);
+          this.otpState.cooldownTimer = null;
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Resend OTP';
+        } else {
+          sendBtn.disabled = true;
+          sendBtn.textContent = `Resend (${seconds}s)`;
+        }
+      }, 1000);
+    } catch (e) {
+      console.error(e);
+      showToast(e.message || 'Failed to send OTP', 'error');
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Send OTP';
+      }
+    }
+  },
+
+  async verifySignupOtp() {
+    const phoneInput = document.getElementById('signup-phone');
+    const otpInput = document.getElementById('signup-otp-input');
+    const verifyBtn = document.getElementById('signup-verify-otp-btn');
+    const sendBtn = document.getElementById('signup-send-otp-btn');
+    const otpBox = document.getElementById('signup-otp-box');
+    const verifiedBadge = document.getElementById('signup-phone-verified-badge');
+
+    const normalized = this.normalizePhoneInput(phoneInput?.value);
+    const otp = String(otpInput?.value || '').trim();
+
+    if (!/^\d{6}$/.test(otp)) {
+      showToast('Please enter the 6-digit OTP.', 'warning');
+      if (otpInput) otpInput.focus();
+      return;
+    }
+
+    if (verifyBtn) {
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = 'Verifying...';
+    }
+
+    try {
+      const response = await fetch((window.API_BASE || '/api') + '/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: normalized, otp })
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Invalid OTP');
+
+      this.otpState.verified = true;
+      this.otpState.phone = data.phone || normalized;
+      this.otpState.verificationToken = data.verificationToken;
+
+      if (this.otpState.cooldownTimer) {
+        clearInterval(this.otpState.cooldownTimer);
+        this.otpState.cooldownTimer = null;
+      }
+
+      if (phoneInput) phoneInput.readOnly = true;
+      if (sendBtn) sendBtn.style.display = 'none';
+      if (otpBox) otpBox.style.display = 'none';
+      if (verifiedBadge) verifiedBadge.style.display = 'flex';
+
+      showToast('Mobile number verified successfully!', 'success');
+    } catch (e) {
+      console.error(e);
+      showToast(e.message || 'OTP verification failed', 'error');
+    } finally {
+      if (verifyBtn) {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = 'Verify OTP';
+      }
+    }
   },
 
   async submitLogin() {
-    const email = document.getElementById('login-email').value;
+    const identifier = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
 
     try {
       const response = await fetch((window.API_BASE || '/api') + '/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ identifier, email: identifier, password })
       });
 
       const data = await response.json();
@@ -604,44 +843,85 @@ const Auth = {
       
       this.updateHeaderUI();
       this.toggleModal(false);
-      showToast(`Welcome back, ${this.currentUser.name}! 👋`);
+      showToast(`Welcome back, ${this.currentUser.name}!`);
       this.autofillForms();
 
     } catch (e) {
       console.error(e);
-      showToast(e.message || 'Invalid email or password', 'error');
+      showToast(e.message || 'Invalid login credentials', 'error');
     }
   },
 
   async submitSignup() {
-    const name = document.getElementById('signup-name').value;
-    const email = document.getElementById('signup-email').value;
+    const name = document.getElementById('signup-name').value.trim();
+    const phone = this.normalizePhoneInput(document.getElementById('signup-phone').value);
+    const email = document.getElementById('signup-email').value.trim();
     const password = document.getElementById('signup-password').value;
+    const confirmPassword = document.getElementById('signup-confirm-password').value;
+
+    if (!name || name.length < 2) {
+      showToast('Please enter your full name.', 'warning');
+      return;
+    }
+    if (!this.otpState.verified || !this.otpState.verificationToken || this.otpState.phone !== phone) {
+      showToast('Please verify your mobile number using OTP before signing up.', 'warning');
+      return;
+    }
+    if (password.length < 6) {
+      showToast('Password must be at least 6 characters long.', 'warning');
+      return;
+    }
+    if (password !== confirmPassword) {
+      showToast('Password and Confirm Password do not match.', 'error');
+      this.checkPasswordMatchUI();
+      return;
+    }
+
+    const submitBtn = document.getElementById('signup-submit-btn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating Account...';
+    }
 
     try {
       const response = await fetch((window.API_BASE || '/api') + '/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password })
+        body: JSON.stringify({
+          name,
+          phone,
+          email,
+          password,
+          confirmPassword,
+          verificationToken: this.otpState.verificationToken
+        })
       });
 
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Signup failed');
 
-      showToast('Account created successfully! Please log in.', 'success');
-      
-      const loginPanel = document.getElementById('login-modal-panel');
-      const signupPanel = document.getElementById('signup-modal-panel');
-      if (loginPanel && signupPanel) {
-        signupPanel.style.display = 'none';
-        loginPanel.style.display = 'block';
-        document.getElementById('login-email').value = email;
-        document.getElementById('login-password').value = '';
-      }
+      // Log in directly with user's Name displayed in header
+      this.currentUser = data.user;
+      localStorage.setItem('vednidan_user', JSON.stringify(this.currentUser));
+      this.updateHeaderUI();
+      this.autofillForms();
+      this.toggleModal(false);
+
+      // Reset form for next time
+      document.getElementById('signup-submit-form')?.reset();
+      this.resetPhoneVerification(false);
+      this.checkPasswordMatchUI();
+
+      showToast(`Welcome, ${this.currentUser.name}! Account created & signed in.`, 'success');
 
     } catch (e) {
       console.error(e);
       showToast(e.message || 'Signup failed', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Account & Sign Up';
+      }
     }
   },
 

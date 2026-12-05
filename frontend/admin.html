@@ -73,7 +73,7 @@
         <i class="ri-external-link-line"></i> View Main Website
       </a>
       <button type="button" class="btn-logout" onclick="logoutAdmin()" style="padding:8px 12px;font-size:12px;">
-        <i class="ri-lock-2-line"></i> Lock / Logout
+        <i class="ri-logout-box-r-line"></i> Logout
       </button>
     </div>
   </aside>
@@ -381,7 +381,7 @@
         <div class="catalog-toolbar">
           <div class="catalog-search-wrap">
             <i class="ri-search-line"></i>
-            <input type="text" class="catalog-search-input" id="search-users-input" placeholder="Search customers by name, email, ID..." oninput="filterCatalogTable('users-table-body', this.value)">
+            <input type="text" class="catalog-search-input" id="search-users-input" placeholder="Search customers by name, phone, email, ID..." oninput="filterCatalogTable('users-table-body', this.value)">
           </div>
           <div class="catalog-scroll-controls">
             <button type="button" class="btn-scroll-nav" onclick="scrollAdminTable('users-table-wrapper', -300)">
@@ -399,6 +399,7 @@
               <tr>
                 <th>Customer ID</th>
                 <th>Name</th>
+                <th>Mobile Number</th>
                 <th>Email Address</th>
                 <th>Registration Date</th>
                 <th>Orders count</th>
@@ -947,13 +948,13 @@
         </div>
         <div id="admin-login-error" style="display:none;color:#f87171;font-size:12px;margin-bottom:12px;text-align:center;"></div>
         <button type="submit" class="btn-admin-primary" style="width:100%;justify-content:center;">
-          <i class="ri-login-box-line"></i> Unlock Admin Panel
+          <i class="ri-login-box-line"></i> Login to Admin Panel
         </button>
       </form>
     </div>
   </div>
 
   <!-- Javascript Modules -->
-  <script src="js/admin-app.js?v=20261130_05"></script>
+  <script src="js/admin-app.js?v=20261205_01"></script>
 </body>
 </html>

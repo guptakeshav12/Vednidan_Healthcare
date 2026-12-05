@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="css/doctor.css?v=20261130_08">
   <link rel="stylesheet" href="css/reader.css?v=20261130_08">
   <link rel="stylesheet" href="css/cart.css">
-  <link rel="stylesheet" href="css/auth.css">
+  <link rel="stylesheet" href="css/auth.css?v=20261205_01">
   <link rel="stylesheet" href="css/booking.css">
   <link rel="stylesheet" href="css/therapist-booking.css">
   <link rel="stylesheet" href="css/naadi-b2b.css?v=20261130_08">
@@ -1695,56 +1695,97 @@
       </div>
       <form class="auth-form" id="login-submit-form" onsubmit="return false;">
         <div class="auth-input-group">
-          <label class="auth-label">Email Address</label>
+          <label class="auth-label">Email or Mobile Number</label>
           <div class="auth-input-wrapper">
-            <i class="ri-mail-line auth-input-icon"></i>
-            <input type="email" placeholder="name@email.com" class="auth-input" id="login-email" required>
+            <i class="ri-user-line auth-input-icon"></i>
+            <input type="text" placeholder="name@email.com or 10-digit mobile" class="auth-input" id="login-email" required>
           </div>
         </div>
         <div class="auth-input-group">
           <label class="auth-label">Password</label>
           <div class="auth-input-wrapper">
             <i class="ri-lock-line auth-input-icon"></i>
-            <input type="password" placeholder="••••••••" class="auth-input" id="login-password" required>
+            <input type="password" placeholder="••••••••" class="auth-input auth-input-has-toggle" id="login-password" required>
+            <button type="button" class="auth-pw-toggle" data-target="login-password" aria-label="Show or hide password"><i class="ri-eye-off-line"></i></button>
           </div>
         </div>
         <button type="submit" class="btn-primary auth-submit-btn">Log In</button>
       </form>
       <div class="auth-switch-text">
-        Don't have an account? <span class="auth-switch-link" id="goto-signup-btn">Sign Up Free</span>
+        Don't have an account? <span class="auth-switch-link" id="goto-signup-btn">Sign Up</span>
       </div>
     </div>
 
     <!-- Card 2: Signup Form (Hidden by default) -->
-    <div class="auth-modal-container" id="signup-modal-panel" style="display: none;">
+    <div class="auth-modal-container auth-signup-modal" id="signup-modal-panel" style="display: none;">
       <button class="auth-close-btn" id="signup-close-btn"><i class="ri-close-line"></i></button>
       <div class="auth-modal-header">
-        <h3 class="auth-modal-title">Create Account</h3>
-        <p class="auth-modal-subtitle">Register to manage orders and schedule consultations</p>
+        <h3 class="auth-modal-title">Sign Up — Create Account</h3>
+        <p class="auth-modal-subtitle">Register with your name, verified mobile number, email &amp; password</p>
       </div>
       <form class="auth-form" id="signup-submit-form" onsubmit="return false;">
         <div class="auth-input-group">
-          <label class="auth-label">Full Name</label>
+          <label class="auth-label">Full Name <span class="auth-required">*</span></label>
           <div class="auth-input-wrapper">
             <i class="ri-user-line auth-input-icon"></i>
-            <input type="text" placeholder="John Doe" class="auth-input" id="signup-name" required>
+            <input type="text" placeholder="Enter your full name" class="auth-input" id="signup-name" minlength="2" required>
           </div>
         </div>
+
         <div class="auth-input-group">
-          <label class="auth-label">Email Address</label>
+          <label class="auth-label">Mobile Number &amp; OTP Verification <span class="auth-required">*</span></label>
+          <div class="auth-phone-row">
+            <div class="auth-input-wrapper" style="flex: 1;">
+              <span class="auth-phone-prefix">+91</span>
+              <input type="tel" placeholder="10-digit mobile number" class="auth-input auth-input-phone" id="signup-phone" maxlength="13" inputmode="numeric" required>
+            </div>
+            <button type="button" class="auth-otp-btn" id="signup-send-otp-btn">Send OTP</button>
+          </div>
+
+          <!-- Verified Badge -->
+          <div class="auth-verified-pill" id="signup-phone-verified-badge" style="display: none;">
+            <span><i class="ri-shield-check-fill"></i> Mobile Number Verified</span>
+            <button type="button" class="auth-change-phone-btn" id="signup-change-phone-btn">Change</button>
+          </div>
+
+          <!-- OTP Entry Box -->
+          <div class="auth-otp-box" id="signup-otp-box" style="display: none;">
+            <div class="auth-otp-hint" id="signup-otp-hint">Enter the 6-digit OTP sent to your mobile</div>
+            <div class="auth-otp-input-row">
+              <input type="text" placeholder="Enter 6-digit OTP" class="auth-input auth-otp-input" id="signup-otp-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+              <button type="button" class="auth-verify-btn" id="signup-verify-otp-btn">Verify OTP</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-input-group">
+          <label class="auth-label">Email Address <span class="auth-required">*</span></label>
           <div class="auth-input-wrapper">
             <i class="ri-mail-line auth-input-icon"></i>
             <input type="email" placeholder="name@email.com" class="auth-input" id="signup-email" required>
           </div>
         </div>
+
         <div class="auth-input-group">
-          <label class="auth-label">Password</label>
+          <label class="auth-label">Create Password <span class="auth-required">*</span></label>
           <div class="auth-input-wrapper">
             <i class="ri-lock-line auth-input-icon"></i>
-            <input type="password" placeholder="Choose a strong password" class="auth-input" id="signup-password" required>
+            <input type="password" placeholder="Minimum 6 characters" class="auth-input auth-input-has-toggle" id="signup-password" minlength="6" required>
+            <button type="button" class="auth-pw-toggle" data-target="signup-password" aria-label="Show or hide password"><i class="ri-eye-off-line"></i></button>
           </div>
         </div>
-        <button type="submit" class="btn-primary auth-submit-btn">Create Account</button>
+
+        <div class="auth-input-group">
+          <label class="auth-label">Confirm Password <span class="auth-required">*</span></label>
+          <div class="auth-input-wrapper">
+            <i class="ri-lock-2-line auth-input-icon"></i>
+            <input type="password" placeholder="Re-enter your password" class="auth-input auth-input-has-toggle" id="signup-confirm-password" minlength="6" required>
+            <button type="button" class="auth-pw-toggle" data-target="signup-confirm-password" aria-label="Show or hide confirm password"><i class="ri-eye-off-line"></i></button>
+          </div>
+          <div class="auth-pw-match-hint" id="signup-pw-match-hint" style="display: none;"></div>
+        </div>
+
+        <button type="submit" class="btn-primary auth-submit-btn" id="signup-submit-btn">Create Account &amp; Sign Up</button>
       </form>
       <div class="auth-switch-text">
         Already have an account? <span class="auth-switch-link" id="goto-login-btn">Log In</span>
@@ -1839,7 +1880,7 @@
   <script src="js/booking-payment.js?v=20261124_01"></script>
   <script src="js/doctor.js?v=20261130_08"></script>
   <script src="js/reader.js?v=20261130_08"></script>
-  <script src="js/auth.js?v=20261122_01"></script>
+  <script src="js/auth.js?v=20261205_01"></script>
   <script src="js/booking.js?v=20261122_01"></script>
   <script src="js/therapist-booking.js?v=20261130_08"></script>
   <script src="js/tracking.js?v=20261122_01"></script>

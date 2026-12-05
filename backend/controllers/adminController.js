@@ -548,7 +548,7 @@ exports.getUsersList = async (req, res) => {
       users = readFileHelper(usersFilePath);
       orders = readFileHelper(ordersFilePath);
     } else {
-      const { data: dbUsers, error: uError } = await supabase.from('users').select('id, name, email, registered_at');
+      const { data: dbUsers, error: uError } = await supabase.from('users').select('id, name, phone, phone_verified, email, registered_at');
       if (uError) throw uError;
       
       const { data: dbOrders, error: oError } = await supabase.from('orders').select('customer_email, total');
@@ -557,6 +557,8 @@ exports.getUsersList = async (req, res) => {
       users = (dbUsers || []).map(u => ({
         id: u.id,
         name: u.name,
+        phone: u.phone || '',
+        phoneVerified: Boolean(u.phone_verified),
         email: u.email,
         registeredAt: u.registered_at
       }));
@@ -574,6 +576,8 @@ exports.getUsersList = async (req, res) => {
       return {
         id: user.id,
         name: user.name,
+        phone: user.phone || '—',
+        phoneVerified: Boolean(user.phoneVerified),
         email: user.email,
         registeredAt: user.registeredAt,
         ordersCount: userOrders.length,
