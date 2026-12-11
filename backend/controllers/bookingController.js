@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
+const { normalizeDoctorRecord, sanitizePrice } = require('../utils/catalogDefaults');
 
 const bookingsFilePath = path.join(__dirname, '../data/bookings.json');
 const doctorsFilePath = path.join(__dirname, '../data/doctors.json');
@@ -50,10 +51,12 @@ const getLocalDoctors = () => {
             email: acc.email,
             phone: acc.phone || '',
             qualification: acc.qualification || 'BAMS, Ayurvedic Physician',
+            registrationNumber: acc.registrationNumber || '',
+            platformCertId: acc.platformCertId || `VN-DOC-${acc.id}`,
             specialty: acc.specialty || 'General Ayurvedic Consultation',
             rating: acc.rating || 4.8,
             experience: acc.experience || '5 years',
-            fee: 499,
+            fee: acc.fee !== undefined ? acc.fee : 499,
             avatar: acc.avatar || 'assets/doctor_avatar.png'
           });
         }
@@ -61,13 +64,7 @@ const getLocalDoctors = () => {
     } catch (e) {}
   }
 
-  // Ensure every doctor has fee and avatar
-  return list.map(d => ({
-    ...d,
-    fee: d.fee || 499,
-    avatar: d.avatar || 'assets/doctor_avatar.png',
-    experience: d.experience ? (d.experience.includes('exp') || d.experience.includes('years') ? d.experience : `${d.experience} exp`) : '10 yrs exp'
-  }));
+  return list.map(normalizeDoctorRecord);
 };
 
 exports.getDoctors = async (req, res) => {
@@ -76,11 +73,7 @@ exports.getDoctors = async (req, res) => {
       try {
         const result = await pool.query('SELECT * FROM doctors ORDER BY id ASC');
         if (result.rowCount > 0) {
-          const dbDocs = result.rows.map(d => ({
-            ...d,
-            fee: d.fee || 499,
-            avatar: d.avatar || 'assets/doctor_avatar.png'
-          }));
+          const dbDocs = result.rows.map(normalizeDoctorRecord);
           return res.json({ doctors: dbDocs });
         }
       } catch (dbErr) {
@@ -171,7 +164,7 @@ exports.bookConsultation = async (req, res) => {
       });
     }
 
-    const bookingFee = parseFloat(amount) || doctor.fee || 499;
+    const bookingFee = sanitizePrice(doctor.fee, 499);
     const finalPaymentMethod = paymentMethod || 'UPI Direct';
     const finalPaymentStatus = paymentStatus || 'Paid';
     const finalPaymentId = paymentId || `UPI-DOC-${Date.now()}`;
@@ -180,6 +173,8 @@ exports.bookConsultation = async (req, res) => {
       id: Date.now(),
       doctorId: docIdInt,
       doctorName: doctor.name,
+      doctorRegNo: doctor.registrationNumber || doctor.platformCertId || '',
+      doctorCertId: doctor.platformCertId || `VN-DOC-${docIdInt}`,
       date,
       timeSlot,
       patientName,

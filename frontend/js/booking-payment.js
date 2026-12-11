@@ -82,7 +82,7 @@ window.BookingPaymentModal = {
       const paymentInfo = {
         paymentMethod: 'UPI Direct',
         paymentStatus: 'Paid',
-        amount: this._currentData ? this._currentData.amount : 499,
+        amount: this._currentData ? Number(this._currentData.amount) : 0,
         paymentId: 'UPI-BK-' + Date.now()
       };
       this._currentCallback(paymentInfo);

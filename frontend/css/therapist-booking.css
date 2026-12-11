@@ -436,3 +436,119 @@
     font-size: 22px;
   }
 }
+
+/* Therapist Fee Pill & Multi-Therapy Checklist */
+.therapist-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.therapist-fee-pill {
+  background: #f0fdfa;
+  border: 1px solid #5eead4;
+  color: #0f766e;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.therapist-reg-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #faf5ff;
+  border: 1px solid #e9d5ff;
+  color: #7e22ce;
+  padding: 2px 9px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  margin: 3px 0 5px;
+}
+
+.therapy-options-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.therapy-check-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  user-select: none;
+}
+
+.therapy-check-card:hover {
+  border-color: #14b8a6;
+  background: #f0fdfa;
+}
+
+.therapy-check-card.checked {
+  border-color: #0d9488;
+  background: #ecfdf5;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.14);
+}
+
+.therapy-check-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.therapy-check-left input {
+  width: 16px;
+  height: 16px;
+  accent-color: #0d9488;
+  cursor: pointer;
+}
+
+.therapy-check-price {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0d9488;
+  white-space: nowrap;
+}
+
+.therapy-fee-breakdown {
+  margin-top: 10px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.therapy-breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #1e293b;
+}
+
+.therapy-breakdown-total {
+  border-top: 1px dashed #5eead4;
+  padding-top: 7px;
+  margin-top: 2px;
+  font-weight: 800;
+  font-size: 15px;
+  color: #0f766e;
+}

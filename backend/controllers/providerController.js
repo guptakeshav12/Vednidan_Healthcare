@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
+const { buildTherapyCatalog, sanitizePrice } = require('../utils/catalogDefaults');
 
 // ===== LOCAL FILE PATHS =====
 const bookingsFilePath = path.join(__dirname, '../data/bookings.json');
@@ -36,7 +37,7 @@ const generateOtp = () => Math.floor(100000 + Math.random() * 900000).toString()
 // =========================================================
 exports.signup = async (req, res) => {
   try {
-    const { name, email, password, role, specialty, qualification, experience, phone, therapies } = req.body;
+    const { name, email, password, role, specialty, qualification, registrationNumber, experience, phone, therapies, fee } = req.body;
 
     if (!name || !email || !password || !role) {
       return res.status(400).json({ message: 'Name, email, password, and role are required.' });
@@ -56,24 +57,35 @@ exports.signup = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const parsedTherapies = role === 'therapist' 
-      ? (Array.isArray(therapies) ? therapies : (therapies ? therapies.split(',').map(s => s.trim()).filter(Boolean) : ["Panchakarma", "Abhyanga"]))
+    const newId = Date.now();
+    const platformCertId = `${role === 'doctor' ? 'VN-DOC' : 'VN-TH'}-${newId}`;
+    const regNo = registrationNumber && String(registrationNumber).trim() ? String(registrationNumber).trim() : '';
+    const defaultFee = role === 'doctor' ? 499 : 799;
+    const providerFee = sanitizePrice(fee, defaultFee);
+
+    const therapyCatalog = role === 'therapist'
+      ? buildTherapyCatalog(null, therapies || ["Panchakarma", "Abhyanga"], null)
       : [];
+    const parsedTherapies = therapyCatalog.map(t => t.name);
 
     const defaultQual = role === 'doctor' ? 'BAMS, Ayurvedic Physician' : 'Certified Panchakarma Vaidya';
     const qual = qualification && qualification.trim() ? qualification.trim() : defaultQual;
 
     const newAccount = {
-      id: Date.now(),
+      id: newId,
       name: name.trim(),
       email: emailLower,
       passwordHash: hashedPassword,
       role,
       phone: phone ? phone.trim() : '',
       qualification: qual,
+      registrationNumber: regNo,
+      platformCertId,
+      fee: providerFee,
       specialty: specialty || (role === 'doctor' ? 'General Ayurvedic Practitioner' : 'General Ayurvedic Therapist'),
       experience: experience || '0 years',
       therapies: parsedTherapies,
+      therapyCatalog,
       rating: 4.5,
       status: 'active',
       createdAt: new Date().toISOString()
@@ -92,6 +104,9 @@ exports.signup = async (req, res) => {
           email: newAccount.email,
           phone: newAccount.phone,
           qualification: newAccount.qualification,
+          registrationNumber: newAccount.registrationNumber,
+          platformCertId: newAccount.platformCertId,
+          fee: newAccount.fee,
           specialty: newAccount.specialty,
           rating: newAccount.rating,
           experience: newAccount.experience,
@@ -108,10 +123,14 @@ exports.signup = async (req, res) => {
           email: newAccount.email,
           phone: newAccount.phone,
           qualification: newAccount.qualification,
+          registrationNumber: newAccount.registrationNumber,
+          platformCertId: newAccount.platformCertId,
+          fee: newAccount.fee,
           specialty: newAccount.specialty,
           rating: newAccount.rating,
           experience: newAccount.experience,
           therapies: parsedTherapies,
+          therapyCatalog,
           avatar: 'assets/doctor_avatar.png'
         });
         writeFileHelper(therapistsFilePath, therapists);

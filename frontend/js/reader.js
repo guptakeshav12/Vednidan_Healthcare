@@ -472,7 +472,7 @@ const Reader = {
                 <div style="font-weight:800;font-size:14px;color:#0f172a;">${this.escapeHtml(th.name)}</div>
                 <div style="font-size:12px;color:#0d9488;font-weight:600;">${this.escapeHtml(th.specialty || 'Panchakarma Therapist')}</div>
                 <div style="font-size:11px;color:#475569;margin-top:2px;">
-                  ⭐ ${th.rating || 4.8} &bull; ${this.escapeHtml(th.experience || '15 yrs exp')} &bull; <strong>₹${th.fee || 799}/session</strong>
+                  ⭐ ${th.rating || 4.8} &bull; ${this.escapeHtml(th.experience || '15 yrs exp')} &bull; <strong>Visit ₹${th.fee !== undefined ? th.fee : 799}</strong>
                 </div>
               </div>
             </div>

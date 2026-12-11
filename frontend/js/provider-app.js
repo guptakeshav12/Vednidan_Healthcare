@@ -504,7 +504,10 @@ const ProviderApp = {
     const prodSelect = document.getElementById('presc-product-select');
     const prodName = prodSelect.options[prodSelect.selectedIndex].text;
 
-    let fullPrescription = `**Diagnosis:** ${diagnosis}\n`;
+    const regLabel = this.provider?.registrationNumber || this.provider?.platformCertId || '';
+    let fullPrescription = regLabel
+      ? `**Prescribed By:** ${this.provider.name} (Reg./Cert. ID: ${regLabel})\n**Diagnosis:** ${diagnosis}\n`
+      : `**Diagnosis:** ${diagnosis}\n`;
     if (prodSelect.value) {
       fullPrescription += `**Recommended Herb:** ${prodName}\n`;
     }

@@ -1,5 +1,14 @@
 ﻿// Admin Panel Dashboard Engine
 
+function escapeAdminHtml(str) {
+  return String(str === undefined || str === null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // === CATALOG CONTROLS: LEFT-TO-RIGHT SCROLLING, FILTERING & DETAIL VIEW ===
 
 window.scrollAdminTable = (wrapperId, delta) => {
@@ -61,48 +70,61 @@ window.viewCatalogItemDetails = (type, id) => {
   } else if (type === 'doctor') {
     item = (AdminApp.doctors || []).find(d => d.id === id);
     if (!item) return;
-    title.innerHTML = `<i class="ri-nurse-line"></i> Doctor Profile: ${item.name}`;
+    const docFee = item.fee !== undefined ? Number(item.fee) : 499;
+    const certId = item.platformCertId || `VN-DOC-${item.id}`;
+    const regDisplay = item.registrationNumber
+      ? `<span style="color:#22c55e;font-weight:700;">${escapeAdminHtml(item.registrationNumber)}</span>`
+      : `<span style="color:#f59e0b;">Not entered yet (Click Edit to add)</span>`;
+    title.innerHTML = `<i class="ri-nurse-line"></i> Doctor Profile: ${escapeAdminHtml(item.name)}`;
     html = `
       <div style="display:flex;gap:18px;align-items:center;margin-bottom:16px;">
-        <img src="${item.avatar || 'assets/doctor_avatar.png'}" alt="${item.name}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #22c55e;">
+        <img src="${item.avatar || 'assets/doctor_avatar.png'}" alt="${escapeAdminHtml(item.name)}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #22c55e;">
         <div>
-          <h4 style="margin:0 0 4px;font-size:18px;color:var(--admin-text-main);">${item.name}</h4>
-          <span style="color:#22c55e;font-size:13px;font-weight:700;">${item.qualification || 'BAMS, MD'}</span>
-          <div style="font-size:12px;color:var(--admin-text-muted);margin-top:2px;">Specialty: ${item.specialty}</div>
+          <h4 style="margin:0 0 4px;font-size:18px;color:var(--admin-text-main);">${escapeAdminHtml(item.name)}</h4>
+          <span style="color:#22c55e;font-size:13px;font-weight:700;">${escapeAdminHtml(item.qualification || 'BAMS, MD')}</span>
+          <div style="font-size:12px;color:var(--admin-text-muted);margin-top:2px;">Specialty: ${escapeAdminHtml(item.specialty)}</div>
         </div>
       </div>
       <div class="detail-item-grid">
         <div class="detail-item-card"><span class="detail-label">Doctor ID (Login)</span><div class="detail-value">#${item.id}</div></div>
-        <div class="detail-item-card"><span class="detail-label">Official Email</span><div class="detail-value">${item.email || 'doctor'+item.id+'@vednidan.com'}</div></div>
-        <div class="detail-item-card"><span class="detail-label">Phone Contact</span><div class="detail-value">${item.phone || '+91 9876543210'}</div></div>
-        <div class="detail-item-card"><span class="detail-label">Experience</span><div class="detail-value">${item.experience || '10 years'}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Platform Cert. ID</span><div class="detail-value" style="color:#34d399;font-weight:700;">${escapeAdminHtml(certId)}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Reg. / License Number</span><div class="detail-value">${regDisplay}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Consultation Fee</span><div class="detail-value" style="color:var(--admin-success);font-size:18px;font-weight:800;">₹${docFee} (Online Session)</div></div>
+        <div class="detail-item-card"><span class="detail-label">Official Email</span><div class="detail-value">${escapeAdminHtml(item.email || 'doctor'+item.id+'@vednidan.com')}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Phone Contact</span><div class="detail-value">${escapeAdminHtml(item.phone || '+91 9876543210')}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Experience</span><div class="detail-value">${escapeAdminHtml(item.experience || '10 years')}</div></div>
         <div class="detail-item-card"><span class="detail-label">Rating</span><div class="detail-value"><i class="ri-star-fill" style="color:var(--admin-accent-gold);"></i> ${item.rating || 4.8} / 5.0</div></div>
-        <div class="detail-item-card"><span class="detail-label">Consultation Fee</span><div class="detail-value" style="color:var(--admin-success);">₹499 (Online Video Call)</div></div>
-        <div class="detail-item-card" style="grid-column: 1/-1;"><span class="detail-label">Specialist Focus</span><div class="detail-value">${item.specialty} — Ayurvedic pulse diagnosis, systemic balance, herbal therapy prescriptions.</div></div>
+        <div class="detail-item-card" style="grid-column: 1/-1;"><span class="detail-label">Specialist Focus</span><div class="detail-value">${escapeAdminHtml(item.specialty)} — Ayurvedic pulse diagnosis, systemic balance, certified herbal prescriptions.</div></div>
       </div>
     `;
   } else if (type === 'therapist') {
     item = (AdminApp.therapists || []).find(t => t.id === id);
     if (!item) return;
-    title.innerHTML = `<i class="ri-user-star-line"></i> Therapist Profile: ${item.name}`;
-    const thList = Array.isArray(item.therapies) ? item.therapies : (item.therapies ? item.therapies.split(',') : []);
+    const thFee = item.fee !== undefined ? Number(item.fee) : 799;
+    const thCertId = item.platformCertId || `VN-TH-${item.id}`;
+    const thCatalog = Array.isArray(item.therapyCatalog) && item.therapyCatalog.length
+      ? item.therapyCatalog
+      : (Array.isArray(item.therapies) ? item.therapies : (item.therapies ? item.therapies.split(',') : [])).map(n => ({ name: String(n).trim(), price: 799 }));
+    title.innerHTML = `<i class="ri-user-star-line"></i> Therapist Profile: ${escapeAdminHtml(item.name)}`;
     html = `
       <div style="display:flex;gap:18px;align-items:center;margin-bottom:16px;">
-        <img src="${item.avatar || 'assets/doctor_avatar.png'}" alt="${item.name}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #a855f7;">
+        <img src="${item.avatar || 'assets/doctor_avatar.png'}" alt="${escapeAdminHtml(item.name)}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #a855f7;">
         <div>
-          <h4 style="margin:0 0 4px;font-size:18px;color:var(--admin-text-main);">${item.name}</h4>
-          <span style="color:#a855f7;font-size:13px;font-weight:700;">${item.qualification || 'Certified Panchakarma Vaidya'}</span>
-          <div style="font-size:12px;color:var(--admin-text-muted);margin-top:2px;">Specialty: ${item.specialty}</div>
+          <h4 style="margin:0 0 4px;font-size:18px;color:var(--admin-text-main);">${escapeAdminHtml(item.name)}</h4>
+          <span style="color:#a855f7;font-size:13px;font-weight:700;">${escapeAdminHtml(item.qualification || 'Certified Panchakarma Vaidya')}</span>
+          <div style="font-size:12px;color:var(--admin-text-muted);margin-top:2px;">Specialty: ${escapeAdminHtml(item.specialty)}</div>
         </div>
       </div>
       <div class="detail-item-grid">
         <div class="detail-item-card"><span class="detail-label">Therapist ID (Login)</span><div class="detail-value">#${item.id}</div></div>
-        <div class="detail-item-card"><span class="detail-label">Official Email</span><div class="detail-value">${item.email || 'therapist'+item.id+'@vednidan.com'}</div></div>
-        <div class="detail-item-card"><span class="detail-label">Phone Contact</span><div class="detail-value">${item.phone || '+91 9876543212'}</div></div>
-        <div class="detail-item-card"><span class="detail-label">Clinical Experience</span><div class="detail-value">${item.experience || '12 years'}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Platform Cert. ID</span><div class="detail-value" style="color:#c084fc;font-weight:700;">${escapeAdminHtml(thCertId)}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Reg. / License Number</span><div class="detail-value">${item.registrationNumber ? escapeAdminHtml(item.registrationNumber) : '<span style="color:#f59e0b;">Not entered yet</span>'}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Base Visit / Booking Fee</span><div class="detail-value" style="color:#14b8a6;font-size:18px;font-weight:800;">₹${thFee}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Official Email</span><div class="detail-value">${escapeAdminHtml(item.email || 'therapist'+item.id+'@vednidan.com')}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Phone Contact</span><div class="detail-value">${escapeAdminHtml(item.phone || '+91 9876543212')}</div></div>
+        <div class="detail-item-card"><span class="detail-label">Clinical Experience</span><div class="detail-value">${escapeAdminHtml(item.experience || '12 years')}</div></div>
         <div class="detail-item-card"><span class="detail-label">Patient Rating</span><div class="detail-value"><i class="ri-star-fill" style="color:var(--admin-accent-gold);"></i> ${item.rating || 4.9} / 5.0</div></div>
-        <div class="detail-item-card"><span class="detail-label">Standard Session Fee</span><div class="detail-value" style="color:#0d9488;font-size:18px;font-weight:700;">₹799 (Home / Clinic Visit)</div></div>
-        <div class="detail-item-card" style="grid-column: 1/-1;"><span class="detail-label">Therapies Offered</span><div class="detail-value">${thList.map(t => `<span style="display:inline-block;background:rgba(168,85,247,0.15);color:#c084fc;padding:3px 10px;border-radius:20px;font-size:12px;margin:2px 4px 2px 0;">${t.trim()}</span>`).join('')}</div></div>
+        <div class="detail-item-card" style="grid-column: 1/-1;"><span class="detail-label">Therapies &amp; Per-Therapy Charges</span><div class="detail-value">${thCatalog.map(t => `<span style="display:inline-block;background:rgba(168,85,247,0.15);color:#e9d5ff;padding:4px 11px;border-radius:20px;font-size:12px;margin:3px 6px 3px 0;">${escapeAdminHtml(t.name)} &bull; <strong style="color:#34d399;">₹${t.price}</strong></span>`).join('')}</div></div>
       </div>
     `;
   } else if (type === 'partner') {
@@ -682,27 +704,35 @@ const AdminApp = {
 
       const container = document.getElementById('doctors-table-body');
       if (docs.length === 0) {
-        container.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--admin-text-muted);">No doctors in catalog.</td></tr>`;
+        container.innerHTML = `<tr><td colspan="11" style="text-align:center;color:var(--admin-text-muted);">No doctors in catalog.</td></tr>`;
         return;
       }
 
       this.doctors = docs;
-      container.innerHTML = docs.map(d => `
+      container.innerHTML = docs.map(d => {
+        const docFee = d.fee !== undefined && d.fee !== null ? Number(d.fee) : 499;
+        const certId = escapeAdminHtml(d.platformCertId || `VN-DOC-${d.id}`);
+        const regHtml = d.registrationNumber
+          ? `<span style="display:inline-block;background:rgba(16,185,129,0.14);color:#34d399;border:1px solid rgba(16,185,129,0.3);padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">${escapeAdminHtml(d.registrationNumber)}</span><div style="font-size:10px;color:var(--admin-text-muted);margin-top:2px;">ID: ${certId}</div>`
+          : `<span style="display:inline-block;background:rgba(245,158,11,0.15);color:#fbbf24;border:1px solid rgba(245,158,11,0.3);padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;" onclick="openEditDoctorById(${d.id})">+ Add Reg. No.</span><div style="font-size:10px;color:var(--admin-text-muted);margin-top:2px;">ID: ${certId}</div>`;
+        return `
         <tr>
           <td>#${d.id}</td>
-          <td><strong>${d.name}</strong></td>
-          <td><span style="font-size:12px; color:#22c55e; font-weight:600;">${d.qualification || 'BAMS'}</span></td>
-          <td>${d.specialty}</td>
-          <td style="font-size:12px;">${d.email || '—'}</td>
-          <td style="font-size:12px;">${d.phone || '—'}</td>
+          <td><strong>${escapeAdminHtml(d.name)}</strong></td>
+          <td><span style="font-size:12px; color:#22c55e; font-weight:600;">${escapeAdminHtml(d.qualification || 'BAMS')}</span></td>
+          <td>${regHtml}</td>
+          <td><span style="color:var(--admin-success);font-weight:800;font-size:14px;">₹${docFee}</span></td>
+          <td>${escapeAdminHtml(d.specialty)}</td>
+          <td style="font-size:12px;">${escapeAdminHtml(d.email || '—')}</td>
+          <td style="font-size:12px;">${escapeAdminHtml(d.phone || '—')}</td>
           <td><i class="ri-star-fill" style="color:var(--admin-accent-gold);"></i> ${d.rating}</td>
-          <td>${d.experience}</td>
+          <td>${escapeAdminHtml(d.experience)}</td>
           <td>
             <div class="action-buttons" style="display:flex;align-items:center;gap:6px;">
               <button class="btn-catalog-view-detail" title="View Full Details" onclick="viewCatalogItemDetails('doctor', ${d.id})">
                 <i class="ri-eye-line"></i> View
               </button>
-              <button class="btn-icon btn-edit" title="Edit Doctor" onclick='openEditDoctorModal(${JSON.stringify(d).replace(/'/g, "&apos;")})'>
+              <button class="btn-icon btn-edit" title="Edit Doctor & Fee" onclick="openEditDoctorById(${d.id})">
                 <i class="ri-pencil-line"></i>
               </button>
               <button class="btn-icon btn-delete" title="Delete Doctor" onclick="deleteDoctorCatalog(${d.id})">
@@ -711,7 +741,8 @@ const AdminApp = {
             </div>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     } catch (e) {
       console.error(e);
     }
@@ -725,28 +756,39 @@ const AdminApp = {
 
       const container = document.getElementById('therapists-table-body');
       if (ths.length === 0) {
-        container.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--admin-text-muted);">No therapists in catalog.</td></tr>`;
+        container.innerHTML = `<tr><td colspan="12" style="text-align:center;color:var(--admin-text-muted);">No therapists in catalog.</td></tr>`;
         return;
       }
 
       this.therapists = ths;
-      container.innerHTML = ths.map(t => `
+      container.innerHTML = ths.map(t => {
+        const thFee = t.fee !== undefined && t.fee !== null ? Number(t.fee) : 799;
+        const certId = escapeAdminHtml(t.platformCertId || `VN-TH-${t.id}`);
+        const regHtml = t.registrationNumber
+          ? `<span style="display:inline-block;background:rgba(168,85,247,0.16);color:#d8b4fe;border:1px solid rgba(168,85,247,0.3);padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700;">${escapeAdminHtml(t.registrationNumber)}</span><div style="font-size:10px;color:var(--admin-text-muted);margin-top:2px;">ID: ${certId}</div>`
+          : `<span style="font-size:11px;color:#c084fc;font-weight:600;">${certId}</span>`;
+        const catalog = Array.isArray(t.therapyCatalog) && t.therapyCatalog.length
+          ? t.therapyCatalog
+          : (t.therapies || []).map(name => ({ name, price: 799 }));
+        return `
         <tr>
           <td>#${t.id}</td>
-          <td><strong>${t.name}</strong></td>
-          <td><span style="font-size:12px; color:#a855f7; font-weight:600;">${t.qualification || 'Certified Panchakarma Vaidya'}</span></td>
-          <td>${t.specialty}</td>
-          <td style="font-size:12px;">${t.email || '—'}</td>
-          <td style="font-size:12px;">${t.phone || '—'}</td>
+          <td><strong>${escapeAdminHtml(t.name)}</strong></td>
+          <td><span style="font-size:12px; color:#a855f7; font-weight:600;">${escapeAdminHtml(t.qualification || 'Certified Panchakarma Vaidya')}</span></td>
+          <td>${regHtml}</td>
+          <td><span style="color:#2dd4bf;font-weight:800;font-size:14px;">₹${thFee}</span></td>
+          <td>${escapeAdminHtml(t.specialty)}</td>
+          <td style="font-size:12px;">${escapeAdminHtml(t.email || '—')}</td>
+          <td style="font-size:12px;">${escapeAdminHtml(t.phone || '—')}</td>
           <td><i class="ri-star-fill" style="color:var(--admin-accent-gold);"></i> ${t.rating}</td>
-          <td>${t.experience}</td>
-          <td>${(t.therapies || []).map(th => `<span style="background:rgba(255,255,255,0.05); padding:2px 6px; border-radius:4px; font-size:11px; margin-right:4px;">${th}</span>`).join('')}</td>
+          <td>${escapeAdminHtml(t.experience)}</td>
+          <td><div style="display:flex;flex-wrap:wrap;gap:4px;max-width:260px;">${catalog.map(item => `<span style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); padding:2px 7px; border-radius:6px; font-size:11px; white-space:nowrap;">${escapeAdminHtml(item.name)} <strong style="color:#34d399;">₹${item.price}</strong></span>`).join('')}</div></td>
           <td>
             <div class="action-buttons" style="display:flex;align-items:center;gap:6px;">
               <button class="btn-catalog-view-detail" title="View Full Details" onclick="viewCatalogItemDetails('therapist', ${t.id})">
                 <i class="ri-eye-line"></i> View
               </button>
-              <button class="btn-icon btn-edit" title="Edit Therapist" onclick='openEditTherapistModal(${JSON.stringify(t).replace(/'/g, "&apos;")})'>
+              <button class="btn-icon btn-edit" title="Edit Therapist & Pricing" onclick="openEditTherapistById(${t.id})">
                 <i class="ri-pencil-line"></i>
               </button>
               <button class="btn-icon btn-delete" title="Delete Therapist" onclick="deleteTherapistCatalog(${t.id})">
@@ -755,7 +797,8 @@ const AdminApp = {
             </div>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     } catch (e) {
       console.error(e);
     }
@@ -1109,14 +1152,25 @@ window.openAddDoctorModal = () => {
   document.getElementById('doctor-modal-title').textContent = 'Add New Doctor';
   const idField = document.getElementById('doctor-id');
   idField.disabled = false;
-  idField.value = Math.floor(100 + Math.random() * 900); // Friendly auto-ID
+  const newId = Math.floor(100 + Math.random() * 900);
   document.getElementById('doctor-form').reset();
-  document.getElementById('doctor-id').value = idField.value;
+  idField.value = newId;
+  document.getElementById('doctor-fee-input').value = 499;
+  document.getElementById('doctor-reg-number').value = '';
+  const certPreview = document.getElementById('doctor-cert-id-preview');
+  if (certPreview) {
+    certPreview.innerHTML = `<i class="ri-verified-badge-line"></i> Platform Cert ID: <strong>VN-DOC-${newId}</strong> (Generated automatically)`;
+  }
   document.getElementById('doctor-modal-backdrop').classList.add('active');
 };
 
 window.closeDoctorModal = () => {
   document.getElementById('doctor-modal-backdrop').classList.remove('active');
+};
+
+window.openEditDoctorById = (docId) => {
+  const d = (AdminApp.doctors || []).find(item => Number(item.id) === Number(docId));
+  if (d) window.openEditDoctorModal(d);
 };
 
 window.openEditDoctorModal = (d) => {
@@ -1127,12 +1181,20 @@ window.openEditDoctorModal = (d) => {
 
   document.getElementById('doctor-name-input').value = d.name || '';
   document.getElementById('doctor-qualification-input').value = d.qualification || '';
+  document.getElementById('doctor-reg-number').value = d.registrationNumber || '';
+  document.getElementById('doctor-fee-input').value = d.fee !== undefined && d.fee !== null ? d.fee : 499;
   document.getElementById('doctor-email-input').value = d.email || '';
   document.getElementById('doctor-phone-input').value = d.phone || '';
   document.getElementById('doctor-password-input').value = ''; // Blank unless changing
   document.getElementById('doctor-specialty').value = d.specialty || '';
   document.getElementById('doctor-rating').value = d.rating || 4.8;
   document.getElementById('doctor-experience').value = d.experience || '';
+
+  const certPreview = document.getElementById('doctor-cert-id-preview');
+  if (certPreview) {
+    const certId = escapeAdminHtml(d.platformCertId || `VN-DOC-${d.id}`);
+    certPreview.innerHTML = `<i class="ri-verified-badge-line"></i> Platform Cert ID: <strong>${certId}</strong>`;
+  }
 
   document.getElementById('doctor-modal-backdrop').classList.add('active');
 };
@@ -1142,6 +1204,9 @@ window.handleDoctorFormSubmit = async (e) => {
   const id = parseInt(document.getElementById('doctor-id').value);
   const name = document.getElementById('doctor-name-input').value.trim();
   const qualification = document.getElementById('doctor-qualification-input').value.trim();
+  const registrationNumber = document.getElementById('doctor-reg-number').value.trim();
+  const feeVal = document.getElementById('doctor-fee-input').value;
+  const fee = feeVal !== '' && !Number.isNaN(Number(feeVal)) ? Math.max(0, Math.round(Number(feeVal))) : 499;
   const email = document.getElementById('doctor-email-input').value.trim();
   const phone = document.getElementById('doctor-phone-input').value.trim();
   const password = document.getElementById('doctor-password-input').value.trim();
@@ -1149,7 +1214,7 @@ window.handleDoctorFormSubmit = async (e) => {
   const rating = parseFloat(document.getElementById('doctor-rating').value) || 4.8;
   const experience = document.getElementById('doctor-experience').value.trim() || '10 years';
 
-  const docData = { id, name, qualification, email, phone, password, specialty, rating, experience };
+  const docData = { id, name, qualification, registrationNumber, fee, email, phone, password, specialty, rating, experience };
   const isEdit = document.getElementById('doctor-id').disabled;
 
   const url = isEdit ? `/api/admin/doctors/${id}` : `/api/admin/doctors`;
@@ -1162,7 +1227,7 @@ window.handleDoctorFormSubmit = async (e) => {
       body: JSON.stringify(docData)
     });
     if (!res.ok) throw new Error();
-    alert(isEdit ? 'Doctor details updated successfully!' : 'New doctor added to directories and provider accounts!');
+    alert(isEdit ? 'Doctor details, license & fee updated successfully!' : 'New doctor added with certification ID & fee!');
     closeDoctorModal();
     AdminApp.fetchDoctors();
     AdminApp.fetchPartnerAccounts();
@@ -1188,13 +1253,56 @@ window.deleteDoctorCatalog = async (id) => {
 
 // === THERAPIST CRUD WINDOW WRAPPERS ===
 
+window.addTherapistTherapyRow = (name = '', price = 799) => {
+  const container = document.getElementById('therapist-therapy-rows');
+  if (!container) return;
+
+  // Avoid duplicate preset click if name already exists in rows
+  if (name) {
+    const existingNames = Array.from(container.querySelectorAll('.th-row-name')).map(inp => inp.value.trim().toLowerCase());
+    if (existingNames.includes(name.trim().toLowerCase())) return;
+  }
+
+  const row = document.createElement('div');
+  row.className = 'therapist-therapy-edit-row';
+  row.style.cssText = 'display:flex;gap:8px;align-items:center;';
+  row.innerHTML = `
+    <input type="text" class="admin-form-input th-row-name" placeholder="Therapy name (e.g. Abhyanga)" value="${escapeAdminHtml(name)}" style="flex:1;padding:8px 10px;font-size:13px;" required>
+    <div style="display:flex;align-items:center;gap:4px;width:125px;">
+      <span style="color:var(--admin-text-muted);font-weight:700;font-size:13px;">₹</span>
+      <input type="number" min="0" step="1" class="admin-form-input th-row-price" placeholder="Price" value="${price !== undefined ? Number(price) : 799}" style="padding:8px 8px;font-size:13px;" required>
+    </div>
+    <button type="button" class="btn-icon btn-delete" title="Remove Therapy" onclick="this.parentElement.remove()" style="flex-shrink:0;">
+      <i class="ri-close-line"></i>
+    </button>
+  `;
+  container.appendChild(row);
+};
+
+window.renderTherapistTherapyRows = (catalog = []) => {
+  const container = document.getElementById('therapist-therapy-rows');
+  if (!container) return;
+  container.innerHTML = '';
+  const list = catalog.length ? catalog : [
+    { name: 'Abhyanga', price: 999 },
+    { name: 'Shirodhara', price: 1499 },
+    { name: 'Janu Basti (Knee Pain)', price: 899 }
+  ];
+  list.forEach(item => {
+    window.addTherapistTherapyRow(item.name || item, item.price !== undefined ? item.price : 799);
+  });
+};
+
 window.openAddTherapistModal = () => {
   document.getElementById('therapist-modal-title').textContent = 'Add New Therapist';
   const idField = document.getElementById('therapist-id');
   idField.disabled = false;
-  idField.value = Math.floor(200 + Math.random() * 800); // Friendly auto-ID
+  const newId = Math.floor(200 + Math.random() * 800);
   document.getElementById('therapist-form').reset();
-  document.getElementById('therapist-id').value = idField.value;
+  idField.value = newId;
+  document.getElementById('therapist-fee-input').value = 799;
+  document.getElementById('therapist-reg-number').value = '';
+  window.renderTherapistTherapyRows([]);
   document.getElementById('therapist-modal-backdrop').classList.add('active');
 };
 
@@ -1202,22 +1310,32 @@ window.closeTherapistModal = () => {
   document.getElementById('therapist-modal-backdrop').classList.remove('active');
 };
 
+window.openEditTherapistById = (thId) => {
+  const t = (AdminApp.therapists || []).find(item => Number(item.id) === Number(thId));
+  if (t) window.openEditTherapistModal(t);
+};
+
 window.openEditTherapistModal = (t) => {
-  document.getElementById('therapist-modal-title').textContent = 'Edit Therapist Details';
+  document.getElementById('therapist-modal-title').textContent = 'Edit Therapist & Therapy Pricing';
   const idField = document.getElementById('therapist-id');
   idField.value = t.id;
   idField.disabled = true;
 
   document.getElementById('therapist-name-input').value = t.name || '';
   document.getElementById('therapist-qualification-input').value = t.qualification || '';
+  document.getElementById('therapist-reg-number').value = t.registrationNumber || '';
+  document.getElementById('therapist-fee-input').value = t.fee !== undefined && t.fee !== null ? t.fee : 799;
   document.getElementById('therapist-email-input').value = t.email || '';
   document.getElementById('therapist-phone-input').value = t.phone || '';
   document.getElementById('therapist-password-input').value = '';
   document.getElementById('therapist-specialty').value = t.specialty || '';
   document.getElementById('therapist-rating').value = t.rating || 4.9;
   document.getElementById('therapist-experience').value = t.experience || '';
-  const therapiesArr = Array.isArray(t.therapies) ? t.therapies : (t.therapies ? t.therapies.split(',') : []);
-  document.getElementById('therapist-therapies').value = therapiesArr.join(', ');
+
+  const catalog = Array.isArray(t.therapyCatalog) && t.therapyCatalog.length > 0
+    ? t.therapyCatalog
+    : (Array.isArray(t.therapies) ? t.therapies : (t.therapies ? String(t.therapies).split(',') : [])).map(n => ({ name: String(n).trim(), price: 799 }));
+  window.renderTherapistTherapyRows(catalog);
 
   document.getElementById('therapist-modal-backdrop').classList.add('active');
 };
@@ -1227,15 +1345,31 @@ window.handleTherapistFormSubmit = async (e) => {
   const id = parseInt(document.getElementById('therapist-id').value);
   const name = document.getElementById('therapist-name-input').value.trim();
   const qualification = document.getElementById('therapist-qualification-input').value.trim();
+  const registrationNumber = document.getElementById('therapist-reg-number').value.trim();
+  const feeVal = document.getElementById('therapist-fee-input').value;
+  const fee = feeVal !== '' && !Number.isNaN(Number(feeVal)) ? Math.max(0, Math.round(Number(feeVal))) : 799;
   const email = document.getElementById('therapist-email-input').value.trim();
   const phone = document.getElementById('therapist-phone-input').value.trim();
   const password = document.getElementById('therapist-password-input').value.trim();
   const specialty = document.getElementById('therapist-specialty').value.trim();
   const rating = parseFloat(document.getElementById('therapist-rating').value) || 4.9;
   const experience = document.getElementById('therapist-experience').value.trim() || '15 years';
-  const therapies = document.getElementById('therapist-therapies').value.split(',').map(t => t.trim()).filter(Boolean);
 
-  const thData = { id, name, qualification, email, phone, password, specialty, rating, experience, therapies };
+  const rowEls = document.querySelectorAll('#therapist-therapy-rows .therapist-therapy-edit-row');
+  const therapyCatalog = Array.from(rowEls).map(row => {
+    const tName = row.querySelector('.th-row-name')?.value.trim();
+    const pRaw = row.querySelector('.th-row-price')?.value;
+    const tPrice = pRaw !== '' && !Number.isNaN(Number(pRaw)) ? Math.max(0, Math.round(Number(pRaw))) : 799;
+    return tName ? { name: tName, price: tPrice } : null;
+  }).filter(Boolean);
+
+  if (therapyCatalog.length === 0) {
+    alert('Please add at least one therapy and its price.');
+    return;
+  }
+  const therapies = therapyCatalog.map(item => item.name);
+
+  const thData = { id, name, qualification, registrationNumber, fee, email, phone, password, specialty, rating, experience, therapies, therapyCatalog };
   const isEdit = document.getElementById('therapist-id').disabled;
 
   const url = isEdit ? `/api/admin/therapists/${id}` : `/api/admin/therapists`;
@@ -1248,7 +1382,7 @@ window.handleTherapistFormSubmit = async (e) => {
       body: JSON.stringify(thData)
     });
     if (!res.ok) throw new Error();
-    alert(isEdit ? 'Therapist details updated successfully!' : 'New therapist added to directories and provider accounts!');
+    alert(isEdit ? 'Therapist & therapy pricing updated successfully!' : 'New therapist added with custom therapy pricing!');
     closeTherapistModal();
     AdminApp.fetchTherapists();
     AdminApp.fetchPartnerAccounts();

@@ -265,6 +265,7 @@ function bindSignupForm() {
     const email           = document.getElementById('signup-email').value.trim();
     const phone           = document.getElementById('signup-phone').value.trim();
     const qualification   = document.getElementById('signup-qualification') ? document.getElementById('signup-qualification').value.trim() : '';
+    const registrationNumber = document.getElementById('signup-reg-number') ? document.getElementById('signup-reg-number').value.trim() : '';
     const specialty       = document.getElementById('signup-specialty').value;
     const experience      = document.getElementById('signup-experience').value;
     const password        = document.getElementById('signup-password').value;
@@ -295,7 +296,7 @@ function bindSignupForm() {
       const res = await fetch(`${API}/provider/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, phone, qualification, specialty, experience, therapies, password, role })
+        body: JSON.stringify({ name, email, phone, qualification, registrationNumber, specialty, experience, therapies, password, role })
       });
       const data = await res.json();
 

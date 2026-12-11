@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
+const { normalizeTherapistRecord, getDefaultTherapyPrice, sanitizePrice } = require('../utils/catalogDefaults');
 
 const therapistBookingsPath = path.join(__dirname, '../data/therapist_bookings.json');
 const therapistsFilePath = path.join(__dirname, '../data/therapists.json');
@@ -50,11 +51,14 @@ const getLocalTherapists = () => {
             email: acc.email,
             phone: acc.phone || '',
             qualification: acc.qualification || 'Certified Panchakarma Vaidya',
+            registrationNumber: acc.registrationNumber || '',
+            platformCertId: acc.platformCertId || `VN-TH-${acc.id}`,
             specialty: acc.specialty || 'General Ayurvedic Therapist',
             rating: acc.rating || 4.8,
             experience: acc.experience || '5 years',
-            fee: 799,
+            fee: acc.fee !== undefined ? acc.fee : 799,
             therapies: acc.therapies && acc.therapies.length ? acc.therapies : ["General Consultation", "Panchakarma", "Abhyanga"],
+            therapyCatalog: acc.therapyCatalog || null,
             avatar: acc.avatar || 'assets/doctor_avatar.png'
           });
         }
@@ -62,13 +66,7 @@ const getLocalTherapists = () => {
     } catch (e) {}
   }
 
-  return list.map(t => ({
-    ...t,
-    fee: t.fee || 799,
-    avatar: t.avatar || 'assets/doctor_avatar.png',
-    experience: t.experience ? (t.experience.includes('exp') || t.experience.includes('years') ? t.experience : `${t.experience} exp`) : '10 yrs exp',
-    therapies: t.therapies && t.therapies.length ? t.therapies : ["Panchakarma", "Abhyanga", "Shirodhara"]
-  }));
+  return list.map(normalizeTherapistRecord);
 };
 
 const timeSlots = ["08:00 AM", "09:00 AM", "10:00 AM", "11:00 AM", "01:00 PM", "02:00 PM", "03:00 PM", "04:00 PM", "05:00 PM"];
@@ -81,11 +79,7 @@ exports.getTherapists = async (req, res) => {
       try {
         const result = await pool.query('SELECT * FROM therapists ORDER BY id ASC');
         if (result.rowCount > 0) {
-          const dbTherapists = result.rows.map(t => ({
-            ...t,
-            fee: t.fee || 799,
-            avatar: t.avatar || 'assets/doctor_avatar.png'
-          }));
+          const dbTherapists = result.rows.map(normalizeTherapistRecord);
           return res.json({ therapists: dbTherapists });
         }
       } catch (dbErr) {
@@ -141,11 +135,11 @@ exports.bookSession = async (req, res) => {
       patientName, 
       patientEmail, 
       therapyType,
+      selectedTherapies,
       address,
       paymentMethod,
       paymentStatus,
-      paymentId,
-      amount
+      paymentId
     } = req.body;
 
     if (!therapistId || !date || !timeSlot || !patientName || !patientEmail) {
@@ -176,7 +170,36 @@ exports.bookSession = async (req, res) => {
       });
     }
 
-    const sessionFee = parseFloat(amount) || therapist.fee || 799;
+    // Authoritative server-side pricing: Therapist Base Visit Fee + Individual Selected Therapies
+    const visitFee = sanitizePrice(therapist.fee, 799);
+    const catalogLookup = new Map(
+      (therapist.therapyCatalog || []).map(item => [item.name.toLowerCase(), sanitizePrice(item.price, 799)])
+    );
+
+    let resolvedTherapies = [];
+    if (Array.isArray(selectedTherapies) && selectedTherapies.length > 0) {
+      resolvedTherapies = selectedTherapies.map(item => {
+        const tName = typeof item === 'string' ? item.trim() : String(item?.name || '').trim();
+        if (!tName) return null;
+        const catalogPrice = catalogLookup.get(tName.toLowerCase());
+        const unitPrice = catalogPrice !== undefined ? catalogPrice : getDefaultTherapyPrice(tName);
+        return { name: tName, price: unitPrice };
+      }).filter(Boolean);
+    } else if (therapyType && String(therapyType).trim()) {
+      const names = String(therapyType).split(',').map(s => s.trim()).filter(Boolean);
+      resolvedTherapies = names.map(tName => {
+        const catalogPrice = catalogLookup.get(tName.toLowerCase());
+        const unitPrice = catalogPrice !== undefined ? catalogPrice : getDefaultTherapyPrice(tName);
+        return { name: tName, price: unitPrice };
+      });
+    }
+
+    const therapyTotal = resolvedTherapies.reduce((sum, item) => sum + item.price, 0);
+    const sessionFee = visitFee + therapyTotal;
+    const summaryTherapyType = resolvedTherapies.length > 0
+      ? resolvedTherapies.map(t => `${t.name} (₹${t.price})`).join(', ')
+      : (therapyType || 'General Ayurvedic Consultation');
+
     const finalPaymentMethod = paymentMethod || 'UPI Direct';
     const finalPaymentStatus = paymentStatus || 'Paid';
     const finalPaymentId = paymentId || `UPI-TH-${Date.now()}`;
@@ -185,11 +208,16 @@ exports.bookSession = async (req, res) => {
       id: Date.now(),
       therapistId: tIdInt,
       therapistName: therapist.name,
+      therapistCertId: therapist.platformCertId || `VN-TH-${tIdInt}`,
+      therapistRegNo: therapist.registrationNumber || '',
       date,
       timeSlot,
       patientName,
       patientEmail,
-      therapyType: therapyType || "General Consultation",
+      therapyType: summaryTherapyType,
+      selectedTherapies: resolvedTherapies,
+      visitFee,
+      therapyTotal,
       address: sessionAddress,
       amount: sessionFee,
       paymentMethod: finalPaymentMethod,

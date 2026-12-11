@@ -4,20 +4,49 @@ const TherapistBooking = {
   selectedTherapistId: null,
   selectedDateString: null,
   selectedTimeSlot: null,
-  selectedTherapyType: null,
+  selectedTherapies: [], // [{ name, price }]
 
   therapists: [
-    { id: 201, name: "Vaidya Pradeep Sharma",  specialty: "Panchakarma & Detox Specialist",    rating: 4.9, experience: "25 yrs exp", therapies: ["Panchakarma", "Vamana", "Virechana", "Basti"],           avatar: "/assets/doctor_avatar.png" },
-    { id: 202, name: "Vaidya Meera Kulkarni",   specialty: "Abhyanga & Oil Therapy Expert",     rating: 4.8, experience: "18 yrs exp", therapies: ["Abhyanga", "Shirodhara", "Pizhichil", "Elakizhi"],       avatar: "/assets/doctor_avatar.png" },
-    { id: 203, name: "Vaidya Ramesh Iyer",      specialty: "Yoga & Pranayama Therapist",        rating: 4.9, experience: "20 yrs exp", therapies: ["Yoga Therapy", "Pranayama", "Meditation", "Marma Chikitsa"], avatar: "/assets/doctor_avatar.png" },
-    { id: 204, name: "Vaidya Sunita Deshpande", specialty: "Nadi Pariksha & Diagnosis",         rating: 4.7, experience: "15 yrs exp", therapies: ["Nadi Pariksha", "Nasyam", "Raktamokshana", "Agni Karma"],  avatar: "/assets/doctor_avatar.png" },
-    { id: 205, name: "Vaidya Karthik Menon",    specialty: "Kati Basti & Musculoskeletal Care", rating: 4.8, experience: "16 yrs exp", therapies: ["Kati Basti", "Janu Basti", "Greeva Basti", "Pinda Sweda"], avatar: "/assets/doctor_avatar.png" },
-    { id: 206, name: "Vaidya Lakshmi Nair",     specialty: "Shirodhara & Stress Relief",        rating: 4.9, experience: "22 yrs exp", therapies: ["Shirodhara", "Takradhara", "Shirovasti", "Thalam"],        avatar: "/assets/doctor_avatar.png" },
-    { id: 207, name: "Vaidya Arjun Patel",      specialty: "Netra Basti & Eye Care Specialist", rating: 4.7, experience: "12 yrs exp", therapies: ["Netra Basti", "Netra Tarpana", "Anjana", "Aschotana"],     avatar: "/assets/doctor_avatar.png" },
-    { id: 208, name: "Vaidya Revathi Krishnan", specialty: "Women's Wellness & Fertility",      rating: 4.9, experience: "19 yrs exp", therapies: ["Uttara Basti", "Yoni Pichu", "Udvartana", "Sthanika Basti"], avatar: "/assets/doctor_avatar.png" }
+    { id: 201, name: "Vaidya Pradeep Sharma", specialty: "Panchakarma & Detox Specialist", fee: 799, rating: 4.9, experience: "25 yrs exp", therapies: ["Panchakarma", "Vamana", "Virechana", "Basti"], avatar: "/assets/doctor_avatar.png" },
+    { id: 202, name: "Vaidya Meera Kulkarni", specialty: "Abhyanga & Oil Therapy Expert", fee: 799, rating: 4.8, experience: "18 yrs exp", therapies: ["Abhyanga", "Shirodhara", "Pizhichil", "Elakizhi"], avatar: "/assets/doctor_avatar.png" },
+    { id: 203, name: "Vaidya Ramesh Iyer", specialty: "Yoga & Pranayama Therapist", fee: 799, rating: 4.9, experience: "20 yrs exp", therapies: ["Yoga Therapy", "Pranayama", "Meditation", "Marma Chikitsa"], avatar: "/assets/doctor_avatar.png" },
+    { id: 204, name: "Vaidya Sunita Deshpande", specialty: "Nadi Pariksha & Diagnosis", fee: 799, rating: 4.7, experience: "15 yrs exp", therapies: ["Nadi Pariksha", "Nasyam", "Raktamokshana", "Agni Karma"], avatar: "/assets/doctor_avatar.png" },
+    { id: 205, name: "Vaidya Karthik Menon", specialty: "Kati Basti & Musculoskeletal Care", fee: 799, rating: 4.8, experience: "16 yrs exp", therapies: ["Kati Basti", "Janu Basti", "Greeva Basti", "Pinda Sweda"], avatar: "/assets/doctor_avatar.png" },
+    { id: 206, name: "Vaidya Lakshmi Nair", specialty: "Shirodhara & Stress Relief", fee: 799, rating: 4.9, experience: "22 yrs exp", therapies: ["Shirodhara", "Takradhara", "Shirovasti", "Thalam"], avatar: "/assets/doctor_avatar.png" }
   ],
 
-  // ─── Initialization ───────────────────────────────────────────────────
+  escapeHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  getTherapistBaseFee(t) {
+    if (!t) return 799;
+    const raw = t.fee;
+    if (raw === undefined || raw === null || raw === '' || Number.isNaN(Number(raw))) return 799;
+    return Math.max(0, Math.round(Number(raw)));
+  },
+
+  getTherapyCatalogForTherapist(t) {
+    if (!t) return [];
+    if (Array.isArray(t.therapyCatalog) && t.therapyCatalog.length > 0) {
+      return t.therapyCatalog.map(item => ({
+        name: String(item.name || '').trim(),
+        price: item.price !== undefined && !Number.isNaN(Number(item.price)) ? Math.max(0, Math.round(Number(item.price))) : 799
+      })).filter(i => i.name);
+    }
+    const list = Array.isArray(t.therapies) ? t.therapies : [];
+    const pricingMap = t.therapyPricing || {};
+    return list.map(name => ({
+      name: String(name).trim(),
+      price: pricingMap[name] !== undefined ? Number(pricingMap[name]) : 799
+    }));
+  },
+
   async init() {
     await this.fetchTherapists();
     this.renderCalendarDays();
@@ -32,15 +61,20 @@ const TherapistBooking = {
 
   async fetchTherapists() {
     try {
-      const response = await fetch(`${window.API_BASE || '/api'}/therapist-booking/therapists`);
+      const response = await fetch(`${window.API_BASE || '/api'}/therapist-booking/therapists?t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
         if (data.therapists && data.therapists.length > 0) {
           this.therapists = data.therapists.map(t => ({
             ...t,
+            fee: this.getTherapistBaseFee(t),
+            registrationNumber: t.registrationNumber || '',
+            platformCertId: t.platformCertId || `VN-TH-${t.id}`,
+            qualification: t.qualification || 'Certified Panchakarma Vaidya',
             avatar: t.avatar || '/assets/doctor_avatar.png',
-            experience: t.experience ? (t.experience.includes('exp') ? t.experience : `${t.experience} exp`) : '10 yrs exp',
-            therapies: t.therapies || ["General Consultation", "Panchakarma", "Abhyanga"]
+            experience: t.experience ? (t.experience.includes('exp') || t.experience.includes('years') ? t.experience : `${t.experience} exp`) : '10 yrs exp',
+            therapies: t.therapies || ["General Consultation", "Panchakarma", "Abhyanga"],
+            therapyCatalog: this.getTherapyCatalogForTherapist(t)
           }));
         }
       }
@@ -48,11 +82,57 @@ const TherapistBooking = {
       console.warn('Could not fetch dynamic therapists, using default list:', e);
     }
     this.renderTherapists();
+    this.renderHomepageTherapists();
+    this.updateTherapistTabLabel();
   },
 
-  // ─── Event Listeners ──────────────────────────────────────────────────
+  updateTherapistTabLabel() {
+    const tabBtn = document.getElementById('tab-btn-therapist');
+    if (!tabBtn || !this.therapists.length) return;
+    const minBase = Math.min(...this.therapists.map(t => this.getTherapistBaseFee(t)));
+    tabBtn.innerHTML = `<i class="ri-hand-heart-line" style="font-size: 18px;"></i> Book Therapist (From ₹${minBase})`;
+  },
+
+  renderHomepageTherapists() {
+    const grid = document.getElementById('homepage-therapists-grid');
+    if (!grid || !this.therapists.length) return;
+
+    const showcase = this.therapists.slice(0, 6);
+    grid.innerHTML = showcase.map(t => {
+      const baseFee = this.getTherapistBaseFee(t);
+      const catalog = this.getTherapyCatalogForTherapist(t);
+      return `
+        <div class="therapist-card-home" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); display: flex; flex-direction: column;">
+          <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 12px;">
+            <img src="${this.escapeHtml(t.avatar)}" alt="${this.escapeHtml(t.name)}" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid #0d9488;" onerror="this.src='assets/doctor_avatar.png'">
+            <div>
+              <h4 style="margin: 0; font-size: 16px; color: var(--primary-dark); font-weight: 700;">${this.escapeHtml(t.name)}</h4>
+              <div style="font-size: 12px; color: #0d9488; font-weight: 600; margin-top: 2px;">${this.escapeHtml(t.specialty)}</div>
+              <div style="font-size: 11px; color: #64748b; margin-top: 2px;"><i class="ri-briefcase-line"></i> ${this.escapeHtml(t.experience)} &bull; <i class="ri-star-fill" style="color: #f59e0b;"></i> ${t.rating}</div>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 14px;">
+            ${catalog.slice(0, 4).map(item => `
+              <span style="background: #f0fdfa; border: 1px solid #ccfbf1; color: #0d9488; font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px;">
+                ${this.escapeHtml(item.name)} &bull; ₹${item.price}
+              </span>
+            `).join('')}
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 12px; margin-top: auto;">
+            <div>
+              <span style="font-size: 10px; color: #64748b; display: block;">Base Visit Fee</span>
+              <strong style="color: #0d9488; font-size: 16px;">₹${baseFee}</strong>
+            </div>
+            <button type="button" class="btn-primary" onclick="switchUnifiedBookingTab('therapist'); if (window.TherapistBooking && TherapistBooking.selectTherapistById) TherapistBooking.selectTherapistById(${Number(t.id)});" style="padding: 8px 16px; font-size: 12px; border-radius: 6px; background: #0d9488;">
+              <i class="ri-hand-heart-line"></i> Book Visit
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
   setupListeners() {
-    // Step 1 — Therapist selection
     const list = document.getElementById('therapist-booking-list');
     if (list) {
       list.addEventListener('click', (e) => {
@@ -67,21 +147,19 @@ const TherapistBooking = {
 
         this.selectedTherapistId = parseInt(row.dataset.id);
         this.selectedTimeSlot = null;
-        this.selectedTherapyType = null;
+        this.selectedTherapies = [];
 
-        // Unlock step 2
         const step2 = document.getElementById('therapy-datetime-section');
         if (step2) { step2.style.opacity = '1'; step2.style.pointerEvents = 'auto'; }
 
-        // Populate therapy type dropdown for selected therapist
-        this.updateTherapyTypeDropdown();
+        this.renderTherapyChecklist();
+        this.updateFeeBreakdown();
+        this.updateBookingSummary();
 
-        // If date already selected, refresh slots
         if (this.selectedDateString) this.fetchSlots();
       });
     }
 
-    // Step 2a — Date selection
     const calendarRow = document.getElementById('therapy-calendar-days-row');
     if (calendarRow) {
       calendarRow.addEventListener('click', (e) => {
@@ -98,7 +176,6 @@ const TherapistBooking = {
       });
     }
 
-    // Step 2b — Time slot selection
     const slotsGrid = document.getElementById('therapy-slots-grid');
     if (slotsGrid) {
       slotsGrid.addEventListener('click', (e) => {
@@ -110,24 +187,14 @@ const TherapistBooking = {
 
         this.selectedTimeSlot = chip.dataset.time;
 
-        // Unlock step 3
         const step3 = document.getElementById('therapy-patient-section');
         if (step3) { step3.style.opacity = '1'; step3.style.pointerEvents = 'auto'; }
 
+        this.updateFeeBreakdown();
         this.updateBookingSummary();
       });
     }
 
-    // Therapy type dropdown change
-    const typeSelect = document.getElementById('therapy-type-select');
-    if (typeSelect) {
-      typeSelect.addEventListener('change', () => {
-        this.selectedTherapyType = typeSelect.value;
-        this.updateBookingSummary();
-      });
-    }
-
-    // Step 3 — Form submit
     const form = document.getElementById('therapy-details-form');
     if (form) {
       form.addEventListener('submit', (e) => {
@@ -141,7 +208,7 @@ const TherapistBooking = {
     const id = parseInt(therapistId);
     this.selectedTherapistId = id;
     this.selectedTimeSlot = null;
-    this.selectedTherapyType = null;
+    this.selectedTherapies = [];
 
     document.querySelectorAll('.therapist-row').forEach(row => {
       if (parseInt(row.dataset.id) === id) {
@@ -160,28 +227,10 @@ const TherapistBooking = {
       step2.style.pointerEvents = 'auto';
     }
 
-    this.updateTherapyTypeDropdown();
+    this.renderTherapyChecklist(preferredTherapy);
 
     if (preferredTherapy) {
-      const typeSelect = document.getElementById('therapy-type-select');
       const concernInput = document.getElementById('therapy-patient-concern');
-      if (typeSelect) {
-        const prefLower = String(preferredTherapy).toLowerCase();
-        const matchingOpt = Array.from(typeSelect.options).find(o =>
-          o.value && (o.value.toLowerCase().includes(prefLower) || prefLower.includes(o.value.toLowerCase()))
-        );
-        if (matchingOpt) {
-          typeSelect.value = matchingOpt.value;
-          this.selectedTherapyType = matchingOpt.value;
-        } else {
-          const customOpt = document.createElement('option');
-          customOpt.value = preferredTherapy;
-          customOpt.textContent = `${preferredTherapy} (Prescribed)`;
-          customOpt.selected = true;
-          typeSelect.appendChild(customOpt);
-          this.selectedTherapyType = preferredTherapy;
-        }
-      }
       if (concernInput && !concernInput.value) {
         concernInput.value = `Prescribed Therapy: ${preferredTherapy}`;
       }
@@ -194,41 +243,167 @@ const TherapistBooking = {
       this.fetchSlots();
     }
 
+    this.updateFeeBreakdown();
     this.updateBookingSummary();
   },
 
-  // ─── Render Therapist Cards ───────────────────────────────────────────
   renderTherapists() {
     const list = document.getElementById('therapist-booking-list');
     if (!list) return;
 
-    list.innerHTML = this.therapists.map(t => `
-      <div class="therapist-row" data-id="${t.id}">
-        <img class="therapist-avatar" src="${t.avatar}" alt="${t.name}"
+    list.innerHTML = this.therapists.map(t => {
+      const baseFee = this.getTherapistBaseFee(t);
+      const catalog = this.getTherapyCatalogForTherapist(t);
+      const regText = t.registrationNumber
+        ? `Reg. No: ${this.escapeHtml(t.registrationNumber)}`
+        : `Cert ID: ${this.escapeHtml(t.platformCertId || `VN-TH-${t.id}`)}`;
+      const isActive = this.selectedTherapistId === t.id;
+      return `
+      <div class="therapist-row ${isActive ? 'active' : ''}" data-id="${t.id}">
+        <img class="therapist-avatar" src="${this.escapeHtml(t.avatar)}" alt="${this.escapeHtml(t.name)}"
              onerror="this.src='https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&q=80&w=100'">
         <div class="therapist-info">
-          <div class="therapist-name">${t.name}</div>
-          <div class="therapist-specialty">${t.specialty}</div>
+          <div class="therapist-header-row">
+            <div class="therapist-name">${this.escapeHtml(t.name)}</div>
+            <span class="therapist-fee-pill">Visit Fee: ₹${baseFee}</span>
+          </div>
+          <div style="font-size:12px;color:#0f766e;font-weight:600;">${this.escapeHtml(t.qualification || '')}</div>
+          <div class="therapist-reg-badge"><i class="ri-shield-check-line"></i> ${regText}</div>
+          <div class="therapist-specialty">${this.escapeHtml(t.specialty)}</div>
           <div class="therapist-meta">
             <span><i class="ri-star-fill"></i> ${t.rating}</span>
-            <span><i class="ri-briefcase-line"></i> ${t.experience}</span>
+            <span><i class="ri-briefcase-line"></i> ${this.escapeHtml(t.experience)}</span>
           </div>
           <div class="therapist-therapy-tags">
-            ${t.therapies.map(th => `<span class="therapist-tag">${th}</span>`).join('')}
+            ${catalog.map(item => `<span class="therapist-tag">${this.escapeHtml(item.name)} &bull; <strong>₹${item.price}</strong></span>`).join('')}
           </div>
         </div>
-        <input type="radio" name="selected_therapist" class="therapist-select-radio" value="${t.id}">
+        <input type="radio" name="selected_therapist" class="therapist-select-radio" value="${t.id}" ${isActive ? 'checked' : ''}>
       </div>
-    `).join('');
+    `;
+    }).join('');
   },
 
-  // ─── Render Calendar Days ─────────────────────────────────────────────
+  renderTherapyChecklist(preferredTherapy = null) {
+    const container = document.getElementById('therapy-options-checklist');
+    if (!container) return;
+
+    const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
+    if (!therapist) {
+      container.innerHTML = `<div style="font-size:13px;color:var(--text-muted);padding:10px 12px;background:#f8fafc;border-radius:8px;border:1px dashed #cbd5e1;">Please select a therapist above to view therapies and pricing.</div>`;
+      return;
+    }
+
+    const catalog = this.getTherapyCatalogForTherapist(therapist);
+    const prefLower = preferredTherapy ? String(preferredTherapy).toLowerCase() : '';
+
+    // Pre-check matching prescribed therapy if any, else first therapy by default
+    let matchedAny = false;
+    const prechecked = catalog.map((item) => {
+      const match = prefLower && (item.name.toLowerCase().includes(prefLower) || prefLower.includes(item.name.toLowerCase()));
+      if (match) matchedAny = true;
+      return match;
+    });
+
+    // If prescribed therapy didn't match existing catalog, append it with standard fee
+    if (preferredTherapy && !matchedAny) {
+      catalog.push({ name: String(preferredTherapy).trim(), price: 799 });
+      prechecked.push(true);
+    } else if (!preferredTherapy && catalog.length > 0 && this.selectedTherapies.length === 0) {
+      prechecked[0] = true;
+    }
+
+    container.innerHTML = catalog.map((item, idx) => {
+      const isChecked = prechecked[idx] || this.selectedTherapies.some(s => s.name.toLowerCase() === item.name.toLowerCase());
+      return `
+        <label class="therapy-check-card ${isChecked ? 'checked' : ''}" data-index="${idx}">
+          <span class="therapy-check-left">
+            <input type="checkbox" class="therapy-option-cb" data-name="${this.escapeHtml(item.name)}" data-price="${item.price}" ${isChecked ? 'checked' : ''}>
+            <span>${this.escapeHtml(item.name)}</span>
+          </span>
+          <span class="therapy-check-price">₹${item.price}</span>
+        </label>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.therapy-option-cb').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const card = cb.closest('.therapy-check-card');
+        if (card) card.classList.toggle('checked', cb.checked);
+        this.syncSelectedTherapiesFromDOM();
+      });
+    });
+
+    this.syncSelectedTherapiesFromDOM();
+  },
+
+  syncSelectedTherapiesFromDOM() {
+    const checkboxes = document.querySelectorAll('#therapy-options-checklist .therapy-option-cb:checked');
+    this.selectedTherapies = Array.from(checkboxes).map(cb => ({
+      name: cb.getAttribute('data-name') || '',
+      price: Math.max(0, Math.round(Number(cb.getAttribute('data-price')) || 0))
+    })).filter(i => i.name);
+
+    this.updateFeeBreakdown();
+    this.updateBookingSummary();
+  },
+
+  computeTotalBreakdown() {
+    const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
+    const visitFee = this.getTherapistBaseFee(therapist);
+    const therapyTotal = (this.selectedTherapies || []).reduce((sum, item) => sum + Number(item.price || 0), 0);
+    return {
+      visitFee,
+      therapyTotal,
+      totalFee: visitFee + therapyTotal
+    };
+  },
+
+  updateFeeBreakdown() {
+    const box = document.getElementById('therapy-fee-breakdown');
+    const confirmBtn = document.getElementById('confirm-therapy-btn');
+    const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
+
+    if (!therapist) {
+      if (box) box.style.display = 'none';
+      if (confirmBtn) confirmBtn.innerHTML = `<i class="ri-calendar-check-line"></i> Confirm Therapy Session`;
+      return;
+    }
+
+    const { visitFee, therapyTotal, totalFee } = this.computeTotalBreakdown();
+    if (box) {
+      const therapyNamesText = this.selectedTherapies.length > 0
+        ? this.selectedTherapies.map(t => `${this.escapeHtml(t.name)} (₹${t.price})`).join(' + ')
+        : 'No therapies selected yet';
+
+      box.style.display = 'flex';
+      box.innerHTML = `
+        <div class="therapy-breakdown-row">
+          <span>Therapist Base Visit / Booking Charge (${this.escapeHtml(therapist.name)}):</span>
+          <strong>₹${visitFee}</strong>
+        </div>
+        <div class="therapy-breakdown-row">
+          <span>Selected Therapies (${therapyNamesText}):</span>
+          <strong>₹${therapyTotal}</strong>
+        </div>
+        <div class="therapy-breakdown-row therapy-breakdown-total">
+          <span>Total Payable Amount:</span>
+          <span>₹${totalFee}</span>
+        </div>
+      `;
+    }
+
+    if (confirmBtn) {
+      confirmBtn.innerHTML = `<i class="ri-qr-code-line"></i> Pay ₹${totalFee} &amp; Confirm Session`;
+    }
+  },
+
   renderCalendarDays() {
     const row = document.getElementById('therapy-calendar-days-row');
     if (!row) return;
 
     const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const months   = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
     const days = [];
 
     for (let i = 0; i < 10; i++) {
@@ -236,8 +411,8 @@ const TherapistBooking = {
       date.setDate(date.getDate() + i);
       const dateStr = `${date.getFullYear()}-${(date.getMonth()+1).toString().padStart(2,'0')}-${date.getDate().toString().padStart(2,'0')}`;
       days.push({
-        dayName:   weekdays[date.getDay()],
-        dayNum:    date.getDate(),
+        dayName: weekdays[date.getDay()],
+        dayNum: date.getDate(),
         monthName: months[date.getMonth()],
         dateStr
       });
@@ -252,7 +427,6 @@ const TherapistBooking = {
     `).join('');
   },
 
-  // ─── Fetch Available Slots from API ───────────────────────────────────
   async fetchSlots() {
     if (!this.selectedTherapistId || !this.selectedDateString) return;
 
@@ -278,7 +452,6 @@ const TherapistBooking = {
     }
   },
 
-  // ─── Render Time Slot Chips ───────────────────────────────────────────
   renderSlots(slots) {
     const grid = document.getElementById('therapy-slots-grid');
     if (!grid) return;
@@ -290,25 +463,10 @@ const TherapistBooking = {
 
     grid.innerHTML = slots.map(slot => {
       const cls = slot.isAvailable ? 'available' : 'booked';
-      return `<div class="therapy-time-chip ${cls}" data-time="${slot.time}">${slot.time}</div>`;
+      return `<div class="therapy-time-chip ${cls}" data-time="${this.escapeHtml(slot.time)}">${this.escapeHtml(slot.time)}</div>`;
     }).join('');
   },
 
-  // ─── Populate Therapy Type Dropdown ──────────────────────────────────
-  updateTherapyTypeDropdown() {
-    const select = document.getElementById('therapy-type-select');
-    if (!select) return;
-
-    const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
-    if (!therapist) return;
-
-    select.innerHTML = `<option value="">— Select Therapy Type —</option>` +
-      therapist.therapies.map(th => `<option value="${th}">${th}</option>`).join('');
-
-    this.selectedTherapyType = null;
-  },
-
-  // ─── Update Booking Summary Panel ────────────────────────────────────
   updateBookingSummary() {
     const box = document.getElementById('therapy-summary-box');
     if (!box) return;
@@ -319,42 +477,46 @@ const TherapistBooking = {
     }
 
     const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
+    if (!therapist) return;
+    const { visitFee, therapyTotal, totalFee } = this.computeTotalBreakdown();
     const d = new Date(this.selectedDateString);
     const dateFormatted = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    const therapyNames = this.selectedTherapies.map(t => `${this.escapeHtml(t.name)} (₹${t.price})`).join(', ');
 
     box.style.display = 'block';
     box.innerHTML = `
       <div class="therapy-summary-row">
         <span class="therapy-summary-label"><i class="ri-user-star-line"></i> Therapist:</span>
-        <span>${therapist.name}</span>
+        <span>${this.escapeHtml(therapist.name)}</span>
       </div>
       <div class="therapy-summary-row">
         <span class="therapy-summary-label"><i class="ri-stethoscope-line"></i> Specialty:</span>
-        <span>${therapist.specialty}</span>
+        <span>${this.escapeHtml(therapist.specialty)}</span>
       </div>
       <div class="therapy-summary-row">
         <span class="therapy-summary-label"><i class="ri-calendar-event-line"></i> Session Slot:</span>
-        <span>${dateFormatted} at <strong>${this.selectedTimeSlot}</strong></span>
+        <span>${dateFormatted} at <strong>${this.escapeHtml(this.selectedTimeSlot)}</strong></span>
       </div>
-      ${this.selectedTherapyType ? `
       <div class="therapy-summary-row">
-        <span class="therapy-summary-label"><i class="ri-leaf-line"></i> Therapy Type:</span>
-        <span>${this.selectedTherapyType}</span>
-      </div>` : ''}
+        <span class="therapy-summary-label"><i class="ri-leaf-line"></i> Therapies Selected:</span>
+        <span>${therapyNames || 'Consultation only'}</span>
+      </div>
+      <div class="therapy-summary-row">
+        <span class="therapy-summary-label"><i class="ri-bill-line"></i> Visit + Therapies:</span>
+        <span>₹${visitFee} + ₹${therapyTotal}</span>
+      </div>
       <div class="therapy-summary-row" style="margin-top:8px;padding-top:8px;border-top:1px dashed #99f6e4;">
-        <span class="therapy-summary-label"><i class="ri-money-rupee-circle-line"></i> Session Fee:</span>
-        <span style="font-weight:800;color:#0d9488;font-size:16px;">₹799 <small style="font-weight:400;color:var(--text-muted);">(In-clinic session)</small></span>
+        <span class="therapy-summary-label"><i class="ri-money-rupee-circle-line"></i> Total Session Fee:</span>
+        <span style="font-weight:800;color:#0d9488;font-size:16px;">₹${totalFee}</span>
       </div>
     `;
   },
 
-  // ─── Submit Booking with UPI Payment Verification ───────────────────────
   submitBooking() {
     const patientName  = document.getElementById('therapy-patient-name')?.value.trim();
     const patientEmail = document.getElementById('therapy-patient-email')?.value.trim();
     const address      = document.getElementById('therapy-patient-address')?.value.trim();
     const concern      = document.getElementById('therapy-patient-concern')?.value.trim();
-    const therapyType  = document.getElementById('therapy-type-select')?.value;
 
     if (!this.selectedTherapistId) {
       showToast('Please select an Ayurvedic Therapist first.', 'warning');
@@ -366,6 +528,10 @@ const TherapistBooking = {
     }
     if (!this.selectedTimeSlot) {
       showToast('Please select an available time slot.', 'warning');
+      return;
+    }
+    if (this.selectedTherapies.length === 0) {
+      showToast('Please select at least one therapy to book.', 'warning');
       return;
     }
     if (!patientName || patientName.length < 2) {
@@ -385,26 +551,27 @@ const TherapistBooking = {
     }
 
     const therapist = this.therapists.find(t => t.id === this.selectedTherapistId) || { name: 'Ayurvedic Therapist', specialty: 'General' };
+    const { totalFee } = this.computeTotalBreakdown();
+    const therapyTypeSummary = this.selectedTherapies.map(t => `${t.name} (₹${t.price})`).join(', ');
     const dateObj = new Date(this.selectedDateString);
     const dateFormatted = dateObj.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
-    // Open Payment Modal with ₹799 UPI QR Code
     if (typeof BookingPaymentModal !== 'undefined') {
       BookingPaymentModal.open({
         title: 'Therapy Session Fee',
-        specialistName: `${therapist.name} (${therapyType || therapist.specialty})`,
+        specialistName: `${therapist.name} (${therapyTypeSummary})`,
         slotText: `${dateFormatted} at ${this.selectedTimeSlot}`,
-        amount: 799,
+        amount: totalFee,
         onConfirmed: async (paymentInfo) => {
-          await this.executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, address, concern, therapyType, therapist, dateFormatted);
+          await this.executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted);
         }
       });
     } else {
-      this.executeTherapistBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: 799 }, patientName, patientEmail, address, concern, therapyType, therapist, dateFormatted);
+      this.executeTherapistBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: totalFee }, patientName, patientEmail, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted);
     }
   },
 
-  async executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, address, concern, therapyType, therapist, dateFormatted) {
+  async executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, address, concern, therapyType, therapist, totalFee, dateFormatted) {
     const btn = document.getElementById('confirm-therapy-btn');
     if (btn) {
       btn.disabled = true;
@@ -422,8 +589,10 @@ const TherapistBooking = {
           patientName,
           patientEmail,
           therapyType: therapyType || "General Ayurvedic Session",
-          address: address,
-          amount: paymentInfo.amount || 799,
+          selectedTherapies: this.selectedTherapies,
+          address,
+          concern,
+          amount: paymentInfo.amount !== undefined ? paymentInfo.amount : totalFee,
           paymentMethod: paymentInfo.paymentMethod || 'UPI Direct',
           paymentStatus: 'Paid',
           paymentId: paymentInfo.paymentId || ('UPI-TH-' + Date.now())
@@ -433,25 +602,25 @@ const TherapistBooking = {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Session booking failed');
 
-      const overlay   = document.getElementById('checkout-success-overlay');
-      const titleEl   = overlay?.querySelector('.success-title');
+      const finalAmount = data.booking?.amount !== undefined ? data.booking.amount : totalFee;
+      const overlay = document.getElementById('checkout-success-overlay');
+      const titleEl = overlay?.querySelector('.success-title');
       const summaryEl = document.getElementById('success-invoice-summary');
 
       if (titleEl) titleEl.textContent = "Therapy Session Booked & Paid! 🌿";
 
       if (summaryEl) {
         const otpVal = data.booking.otp_code || data.booking.otpCode || '----';
-
         summaryEl.innerHTML = `
-          Your home therapy session with <strong>${therapist.name}</strong> is confirmed:
+          Your home therapy session with <strong>${this.escapeHtml(therapist.name)}</strong> is confirmed:
           <div class="therapy-success-details" style="background-color: #f0fdf4; border-radius: 8px; padding: 16px; margin: 15px 0; border: 1px solid #86efac;">
             <div style="margin-bottom: 8px;"><i class="ri-calendar-event-line" style="color: #16a34a;"></i> <strong>Date:</strong> ${dateFormatted}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-time-line" style="color: #16a34a;"></i> <strong>Time:</strong> ${this.selectedTimeSlot}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-leaf-line" style="color: #16a34a;"></i> <strong>Therapy:</strong> ${therapyType || 'General Ayurvedic Session'}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-map-pin-line" style="color: #16a34a;"></i> <strong>Visit Address:</strong> ${address}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-user-line" style="color: #16a34a;"></i> <strong>Patient:</strong> ${patientName} (${patientEmail})</div>
-            <div style="margin-bottom: 8px;"><i class="ri-shield-check-line" style="color: #16a34a;"></i> <strong>Payment Status:</strong> <span style="color:#15803d; font-weight:800;">PAID (₹${paymentInfo.amount || 799} via UPI Direct)</span></div>
-            <div style="margin-bottom: 8px; font-size: 15px;"><i class="ri-shield-keyhole-line" style="color: var(--secondary-dark);"></i> <strong>Patient OTP Code:</strong> <strong style="font-size: 18px; color: #16a34a; font-family: monospace;">${otpVal}</strong></div>
+            <div style="margin-bottom: 8px;"><i class="ri-time-line" style="color: #16a34a;"></i> <strong>Time:</strong> ${this.escapeHtml(this.selectedTimeSlot)}</div>
+            <div style="margin-bottom: 8px;"><i class="ri-leaf-line" style="color: #16a34a;"></i> <strong>Therapies:</strong> ${this.escapeHtml(data.booking.therapyType || therapyType)}</div>
+            <div style="margin-bottom: 8px;"><i class="ri-map-pin-line" style="color: #16a34a;"></i> <strong>Visit Address:</strong> ${this.escapeHtml(address)}</div>
+            <div style="margin-bottom: 8px;"><i class="ri-user-line" style="color: #16a34a;"></i> <strong>Patient:</strong> ${this.escapeHtml(patientName)} (${this.escapeHtml(patientEmail)})</div>
+            <div style="margin-bottom: 8px;"><i class="ri-shield-check-line" style="color: #16a34a;"></i> <strong>Payment Status:</strong> <span style="color:#15803d; font-weight:800;">PAID (₹${finalAmount} via UPI Direct)</span></div>
+            <div style="margin-bottom: 8px; font-size: 15px;"><i class="ri-shield-keyhole-line" style="color: var(--secondary-dark);"></i> <strong>Patient OTP Code:</strong> <strong style="font-size: 18px; color: #16a34a; font-family: monospace;">${this.escapeHtml(otpVal)}</strong></div>
           </div>
           <p style="margin-top:16px;font-size:13px;color:var(--text-secondary); line-height: 1.5;">
             ⚠️ <strong>Important:</strong> Please keep this OTP code safe. Share it with your therapist <strong>only when they arrive at your home</strong> to verify their identity and start the therapy session.
@@ -468,17 +637,16 @@ const TherapistBooking = {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `<i class="ri-qr-code-line"></i> Pay ₹799 &amp; Confirm Session`;
+        this.updateFeeBreakdown();
       }
     }
   },
 
-  // ─── Reset Entire Form ────────────────────────────────────────────────
   resetBookingForm() {
     this.selectedTherapistId = null;
     this.selectedDateString  = null;
     this.selectedTimeSlot    = null;
-    this.selectedTherapyType = null;
+    this.selectedTherapies   = [];
 
     document.querySelectorAll('.therapist-row').forEach(r => r.classList.remove('active'));
     document.querySelectorAll('.therapy-date-card').forEach(c => c.classList.remove('active'));
@@ -493,10 +661,12 @@ const TherapistBooking = {
     const concern = document.getElementById('therapy-patient-concern');
     if (concern) concern.value = '';
 
-    const typeSelect = document.getElementById('therapy-type-select');
-    if (typeSelect) typeSelect.innerHTML = `<option value="">— Select a therapist first —</option>`;
+    const checklist = document.getElementById('therapy-options-checklist');
+    if (checklist) {
+      checklist.innerHTML = `<div style="font-size:13px;color:var(--text-muted);padding:10px 12px;background:#f8fafc;border-radius:8px;border:1px dashed #cbd5e1;">Please select a therapist above to view therapies and pricing.</div>`;
+    }
+    this.updateFeeBreakdown();
 
-    // Lock sections
     const step2 = document.getElementById('therapy-datetime-section');
     const step3 = document.getElementById('therapy-patient-section');
     if (step2) { step2.style.opacity = '0.5'; step2.style.pointerEvents = 'none'; }
@@ -504,7 +674,6 @@ const TherapistBooking = {
   }
 };
 
-// Initialise when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
   TherapistBooking.init();
 });

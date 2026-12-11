@@ -1,6 +1,41 @@
 const fs = require('fs');
 const path = require('path');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
+const {
+  normalizeDoctorRecord,
+  normalizeTherapistRecord,
+  buildTherapyCatalog,
+  sanitizePrice
+} = require('../utils/catalogDefaults');
+
+let pgCatalogColsReady = false;
+async function ensurePgCatalogColumns() {
+  if (!pool || !isPoolReady || !isPoolReady() || pgCatalogColsReady) return;
+  try {
+    await pool.query(`
+      ALTER TABLE doctors
+      ADD COLUMN IF NOT EXISTS registration_number VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS platform_cert_id VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS fee NUMERIC DEFAULT 499;
+    `);
+    await pool.query(`
+      ALTER TABLE therapists
+      ADD COLUMN IF NOT EXISTS registration_number VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS platform_cert_id VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS fee NUMERIC DEFAULT 799,
+      ADD COLUMN IF NOT EXISTS therapy_catalog JSONB;
+    `);
+    await pool.query(`
+      ALTER TABLE provider_accounts
+      ADD COLUMN IF NOT EXISTS registration_number VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS platform_cert_id VARCHAR(100),
+      ADD COLUMN IF NOT EXISTS fee NUMERIC;
+    `);
+    pgCatalogColsReady = true;
+  } catch {
+    // Non-fatal fallback
+  }
+}
 
 const productsFilePath = path.join(__dirname, '../data/products.json');
 const bookingsFilePath = path.join(__dirname, '../data/bookings.json');
@@ -674,7 +709,10 @@ exports.getDoctors = async (req, res) => {
           email: acc.email,
           phone: acc.phone || '',
           qualification: acc.qualification || 'BAMS, Ayurvedic Physician',
+          registrationNumber: acc.registrationNumber || '',
+          platformCertId: acc.platformCertId || `VN-DOC-${acc.id}`,
           specialty: acc.specialty || 'General Ayurvedic Consultation',
+          fee: acc.fee !== undefined ? acc.fee : 499,
           rating: acc.rating || 4.8,
           experience: acc.experience || '5 years',
           avatar: acc.avatar || 'assets/doctor_avatar.png'
@@ -682,7 +720,7 @@ exports.getDoctors = async (req, res) => {
       }
     });
 
-    res.json(doctors);
+    res.json(doctors.map(normalizeDoctorRecord));
   } catch (e) {
     res.status(500).json({ message: 'Error fetching doctors' });
   }
@@ -690,28 +728,34 @@ exports.getDoctors = async (req, res) => {
 
 exports.addDoctor = async (req, res) => {
   try {
-    const { id, name, specialty, rating, experience, email, phone, qualification, password } = req.body;
+    const { id, name, specialty, rating, experience, email, phone, qualification, registrationNumber, fee, password } = req.body;
     if (!name || !specialty) return res.status(400).json({ message: 'Name and specialty are required' });
 
     const docId = id ? parseInt(id) : Date.now();
     const docEmail = (email && email.trim()) ? email.trim().toLowerCase() : `dr.${name.toLowerCase().replace(/[^a-z0-9]/g, '')}@vednidan.com`;
     const docPhone = (phone && phone.trim()) ? phone.trim() : '9876543210';
     const docQual = (qualification && qualification.trim()) ? qualification.trim() : 'BAMS, Ayurvedic Physician';
+    const docRegNo = (registrationNumber && String(registrationNumber).trim()) ? String(registrationNumber).trim() : '';
+    const platformCertId = `VN-DOC-${docId}`;
+    const docFee = sanitizePrice(fee, 499);
     const docExp = experience || '10 years';
     const docRating = parseFloat(rating) || 4.8;
     const plainPassword = (password && password.trim()) ? password.trim() : 'Password123';
 
-    const newDoc = {
+    const newDoc = normalizeDoctorRecord({
       id: docId,
       name: name.trim(),
       email: docEmail,
       phone: docPhone,
       qualification: docQual,
+      registrationNumber: docRegNo,
+      platformCertId,
+      fee: docFee,
       specialty: specialty.trim(),
       rating: docRating,
       experience: docExp,
       avatar: 'assets/doctor_avatar.png'
-    };
+    });
 
     // Update local doctors.json
     const doctors = readFileHelper(doctorsFilePath, localDoctors);
@@ -736,6 +780,9 @@ exports.addDoctor = async (req, res) => {
       role: 'doctor',
       phone: docPhone,
       qualification: docQual,
+      registrationNumber: docRegNo,
+      platformCertId,
+      fee: docFee,
       specialty: newDoc.specialty,
       experience: docExp,
       rating: docRating,
@@ -752,23 +799,26 @@ exports.addDoctor = async (req, res) => {
     // Sync to PostgreSQL DB
     if (pool && isPoolReady && isPoolReady()) {
       try {
+        await ensurePgCatalogColumns();
         await pool.query(`
-          INSERT INTO doctors (id, name, email, phone, qualification, specialty, rating, experience)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          INSERT INTO doctors (id, name, email, phone, qualification, registration_number, platform_cert_id, fee, specialty, rating, experience)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone,
-            qualification = EXCLUDED.qualification, specialty = EXCLUDED.specialty,
-            rating = EXCLUDED.rating, experience = EXCLUDED.experience
-        `, [newDoc.id, newDoc.name, newDoc.email, newDoc.phone, newDoc.qualification, newDoc.specialty, newDoc.rating, newDoc.experience]);
+            qualification = EXCLUDED.qualification, registration_number = EXCLUDED.registration_number,
+            platform_cert_id = EXCLUDED.platform_cert_id, fee = EXCLUDED.fee,
+            specialty = EXCLUDED.specialty, rating = EXCLUDED.rating, experience = EXCLUDED.experience
+        `, [newDoc.id, newDoc.name, newDoc.email, newDoc.phone, newDoc.qualification, newDoc.registrationNumber, newDoc.platformCertId, newDoc.fee, newDoc.specialty, newDoc.rating, newDoc.experience]);
 
         await pool.query(`
-          INSERT INTO provider_accounts (id, name, email, password_hash, role, specialty, qualification, experience, rating, phone, status)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          INSERT INTO provider_accounts (id, name, email, password_hash, role, specialty, qualification, registration_number, platform_cert_id, fee, experience, rating, phone, status)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name, email = EXCLUDED.email, password_hash = EXCLUDED.password_hash,
             role = EXCLUDED.role, specialty = EXCLUDED.specialty, qualification = EXCLUDED.qualification,
-            experience = EXCLUDED.experience, rating = EXCLUDED.rating, phone = EXCLUDED.phone, status = EXCLUDED.status
-        `, [newDoc.id, newDoc.name, docEmail, passwordHash, 'doctor', newDoc.specialty, newDoc.qualification, newDoc.experience, newDoc.rating, newDoc.phone, 'active']);
+            registration_number = EXCLUDED.registration_number, platform_cert_id = EXCLUDED.platform_cert_id,
+            fee = EXCLUDED.fee, experience = EXCLUDED.experience, rating = EXCLUDED.rating, phone = EXCLUDED.phone, status = EXCLUDED.status
+        `, [newDoc.id, newDoc.name, docEmail, passwordHash, 'doctor', newDoc.specialty, newDoc.qualification, newDoc.registrationNumber, newDoc.platformCertId, newDoc.fee, newDoc.experience, newDoc.rating, newDoc.phone, 'active']);
       } catch (dbErr) {
         console.warn('[Admin DB Sync addDoctor]', dbErr.message);
       }
@@ -784,35 +834,41 @@ exports.addDoctor = async (req, res) => {
 exports.updateDoctor = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, email, phone, qualification, specialty, rating, experience, password } = req.body;
+    const { name, email, phone, qualification, registrationNumber, fee, specialty, rating, experience, password } = req.body;
 
     const doctors = readFileHelper(doctorsFilePath, localDoctors);
     const idx = doctors.findIndex(d => d.id === id);
     if (idx === -1) return res.status(404).json({ message: 'Doctor not found' });
 
-    doctors[idx] = {
+    doctors[idx] = normalizeDoctorRecord({
       ...doctors[idx],
       name: name ? name.trim() : doctors[idx].name,
       email: email ? email.trim().toLowerCase() : doctors[idx].email,
       phone: phone !== undefined ? phone.trim() : doctors[idx].phone,
       qualification: qualification !== undefined ? qualification.trim() : doctors[idx].qualification,
+      registrationNumber: registrationNumber !== undefined ? String(registrationNumber).trim() : (doctors[idx].registrationNumber || ''),
+      platformCertId: doctors[idx].platformCertId || `VN-DOC-${id}`,
+      fee: fee !== undefined && fee !== '' ? sanitizePrice(fee, doctors[idx].fee || 499) : (doctors[idx].fee !== undefined ? doctors[idx].fee : 499),
       specialty: specialty ? specialty.trim() : doctors[idx].specialty,
       rating: rating !== undefined ? parseFloat(rating) : doctors[idx].rating,
       experience: experience || doctors[idx].experience
-    };
+    });
     writeFileHelper(doctorsFilePath, doctors);
 
     // Sync provider account
     const accounts = readFileHelper(accountsFilePath, []);
     const accIdx = accounts.findIndex(a => a.id === id || (doctors[idx].email && a.email.toLowerCase() === doctors[idx].email.toLowerCase()));
     if (accIdx !== -1) {
-      if (name) accounts[accIdx].name = name.trim();
-      if (email) accounts[accIdx].email = email.trim().toLowerCase();
-      if (phone !== undefined) accounts[accIdx].phone = phone.trim();
-      if (qualification !== undefined) accounts[accIdx].qualification = qualification.trim();
-      if (specialty) accounts[accIdx].specialty = specialty.trim();
-      if (experience) accounts[accIdx].experience = experience;
-      if (rating !== undefined) accounts[accIdx].rating = parseFloat(rating);
+      accounts[accIdx].name = doctors[idx].name;
+      accounts[accIdx].email = doctors[idx].email;
+      accounts[accIdx].phone = doctors[idx].phone;
+      accounts[accIdx].qualification = doctors[idx].qualification;
+      accounts[accIdx].registrationNumber = doctors[idx].registrationNumber;
+      accounts[accIdx].platformCertId = doctors[idx].platformCertId;
+      accounts[accIdx].fee = doctors[idx].fee;
+      accounts[accIdx].specialty = doctors[idx].specialty;
+      accounts[accIdx].experience = doctors[idx].experience;
+      accounts[accIdx].rating = doctors[idx].rating;
       if (password && password.trim()) {
         const bcrypt = require('bcryptjs');
         accounts[accIdx].passwordHash = await bcrypt.hash(password.trim(), 10);
@@ -822,21 +878,24 @@ exports.updateDoctor = async (req, res) => {
 
     if (pool && isPoolReady && isPoolReady()) {
       try {
+        await ensurePgCatalogColumns();
         await pool.query(`
           UPDATE doctors SET
             name = COALESCE($1, name), email = COALESCE($2, email), phone = COALESCE($3, phone),
-            qualification = COALESCE($4, qualification), specialty = COALESCE($5, specialty),
-            rating = COALESCE($6, rating), experience = COALESCE($7, experience)
-          WHERE id = $8
-        `, [doctors[idx].name, doctors[idx].email, doctors[idx].phone, doctors[idx].qualification, doctors[idx].specialty, doctors[idx].rating, doctors[idx].experience, id]);
+            qualification = COALESCE($4, qualification), registration_number = COALESCE($5, registration_number),
+            platform_cert_id = COALESCE($6, platform_cert_id), fee = COALESCE($7, fee),
+            specialty = COALESCE($8, specialty), rating = COALESCE($9, rating), experience = COALESCE($10, experience)
+          WHERE id = $11
+        `, [doctors[idx].name, doctors[idx].email, doctors[idx].phone, doctors[idx].qualification, doctors[idx].registrationNumber, doctors[idx].platformCertId, doctors[idx].fee, doctors[idx].specialty, doctors[idx].rating, doctors[idx].experience, id]);
 
         await pool.query(`
           UPDATE provider_accounts SET
             name = COALESCE($1, name), email = COALESCE($2, email), phone = COALESCE($3, phone),
-            qualification = COALESCE($4, qualification), specialty = COALESCE($5, specialty),
-            rating = COALESCE($6, rating), experience = COALESCE($7, experience)
-          WHERE id = $8 OR email = $2
-        `, [doctors[idx].name, doctors[idx].email, doctors[idx].phone, doctors[idx].qualification, doctors[idx].specialty, doctors[idx].rating, doctors[idx].experience, id]);
+            qualification = COALESCE($4, qualification), registration_number = COALESCE($5, registration_number),
+            platform_cert_id = COALESCE($6, platform_cert_id), fee = COALESCE($7, fee),
+            specialty = COALESCE($8, specialty), rating = COALESCE($9, rating), experience = COALESCE($10, experience)
+          WHERE id = $11 OR email = $2
+        `, [doctors[idx].name, doctors[idx].email, doctors[idx].phone, doctors[idx].qualification, doctors[idx].registrationNumber, doctors[idx].platformCertId, doctors[idx].fee, doctors[idx].specialty, doctors[idx].rating, doctors[idx].experience, id]);
       } catch (dbErr) {
         console.warn('[Admin DB Sync updateDoctor]', dbErr.message);
       }
@@ -895,16 +954,20 @@ exports.getTherapists = async (req, res) => {
           email: acc.email,
           phone: acc.phone || '',
           qualification: acc.qualification || 'Certified Panchakarma Vaidya',
+          registrationNumber: acc.registrationNumber || '',
+          platformCertId: acc.platformCertId || `VN-TH-${acc.id}`,
+          fee: acc.fee !== undefined ? acc.fee : 799,
           specialty: acc.specialty || 'General Ayurvedic Therapist',
           rating: acc.rating || 4.8,
           experience: acc.experience || '5 years',
           therapies: acc.therapies && acc.therapies.length ? acc.therapies : ["General Consultation", "Panchakarma", "Abhyanga"],
+          therapyCatalog: acc.therapyCatalog || null,
           avatar: acc.avatar || 'assets/doctor_avatar.png'
         });
       }
     });
 
-    res.json(therapists);
+    res.json(therapists.map(normalizeTherapistRecord));
   } catch (e) {
     res.status(500).json({ message: 'Error fetching therapists' });
   }
@@ -912,30 +975,38 @@ exports.getTherapists = async (req, res) => {
 
 exports.addTherapist = async (req, res) => {
   try {
-    const { id, name, specialty, rating, experience, therapies, email, phone, qualification, password } = req.body;
+    const { id, name, specialty, rating, experience, therapies, therapyCatalog, fee, registrationNumber, email, phone, qualification, password } = req.body;
     if (!name || !specialty) return res.status(400).json({ message: 'Name and specialty are required' });
 
     const thId = id ? parseInt(id) : Date.now();
     const thEmail = (email && email.trim()) ? email.trim().toLowerCase() : `therapist.${name.toLowerCase().replace(/[^a-z0-9]/g, '')}@vednidan.com`;
     const thPhone = (phone && phone.trim()) ? phone.trim() : '9876543212';
     const thQual = (qualification && qualification.trim()) ? qualification.trim() : 'Certified Panchakarma Vaidya';
-    const parsedTherapies = Array.isArray(therapies) ? therapies : (therapies ? therapies.split(',').map(s => s.trim()).filter(Boolean) : ["Panchakarma", "Abhyanga"]);
+    const thRegNo = (registrationNumber && String(registrationNumber).trim()) ? String(registrationNumber).trim() : '';
+    const platformCertId = `VN-TH-${thId}`;
+    const thFee = sanitizePrice(fee, 799);
+    const normalizedCatalog = buildTherapyCatalog(therapyCatalog, therapies, null);
+    const parsedTherapies = normalizedCatalog.map(item => item.name);
     const thExp = experience || '10 years';
     const thRating = parseFloat(rating) || 4.8;
     const plainPassword = (password && password.trim()) ? password.trim() : 'Password123';
 
-    const newTherapist = {
+    const newTherapist = normalizeTherapistRecord({
       id: thId,
       name: name.trim(),
       email: thEmail,
       phone: thPhone,
       qualification: thQual,
+      registrationNumber: thRegNo,
+      platformCertId,
+      fee: thFee,
       specialty: specialty.trim(),
       rating: thRating,
       experience: thExp,
       therapies: parsedTherapies,
+      therapyCatalog: normalizedCatalog,
       avatar: 'assets/doctor_avatar.png'
-    };
+    });
 
     // Update local therapists.json
     const therapists = readFileHelper(therapistsFilePath, localTherapists);
@@ -960,9 +1031,13 @@ exports.addTherapist = async (req, res) => {
       role: 'therapist',
       phone: thPhone,
       qualification: thQual,
+      registrationNumber: thRegNo,
+      platformCertId,
+      fee: thFee,
       specialty: newTherapist.specialty,
       experience: thExp,
       therapies: parsedTherapies,
+      therapyCatalog: newTherapist.therapyCatalog,
       rating: thRating,
       status: 'active',
       createdAt: new Date().toISOString()
@@ -977,24 +1052,28 @@ exports.addTherapist = async (req, res) => {
     // Sync to PostgreSQL DB
     if (pool && isPoolReady && isPoolReady()) {
       try {
+        await ensurePgCatalogColumns();
         await pool.query(`
-          INSERT INTO therapists (id, name, email, phone, qualification, specialty, rating, experience, therapies)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          INSERT INTO therapists (id, name, email, phone, qualification, registration_number, platform_cert_id, fee, specialty, rating, experience, therapies, therapy_catalog)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone,
-            qualification = EXCLUDED.qualification, specialty = EXCLUDED.specialty,
-            rating = EXCLUDED.rating, experience = EXCLUDED.experience, therapies = EXCLUDED.therapies
-        `, [newTherapist.id, newTherapist.name, newTherapist.email, newTherapist.phone, newTherapist.qualification, newTherapist.specialty, newTherapist.rating, newTherapist.experience, newTherapist.therapies]);
+            qualification = EXCLUDED.qualification, registration_number = EXCLUDED.registration_number,
+            platform_cert_id = EXCLUDED.platform_cert_id, fee = EXCLUDED.fee,
+            specialty = EXCLUDED.specialty, rating = EXCLUDED.rating, experience = EXCLUDED.experience,
+            therapies = EXCLUDED.therapies, therapy_catalog = EXCLUDED.therapy_catalog
+        `, [newTherapist.id, newTherapist.name, newTherapist.email, newTherapist.phone, newTherapist.qualification, newTherapist.registrationNumber, newTherapist.platformCertId, newTherapist.fee, newTherapist.specialty, newTherapist.rating, newTherapist.experience, newTherapist.therapies, JSON.stringify(newTherapist.therapyCatalog)]);
 
         await pool.query(`
-          INSERT INTO provider_accounts (id, name, email, password_hash, role, specialty, qualification, experience, rating, phone, therapies, status)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          INSERT INTO provider_accounts (id, name, email, password_hash, role, specialty, qualification, registration_number, platform_cert_id, fee, experience, rating, phone, therapies, status)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name, email = EXCLUDED.email, password_hash = EXCLUDED.password_hash,
             role = EXCLUDED.role, specialty = EXCLUDED.specialty, qualification = EXCLUDED.qualification,
-            experience = EXCLUDED.experience, rating = EXCLUDED.rating, phone = EXCLUDED.phone,
+            registration_number = EXCLUDED.registration_number, platform_cert_id = EXCLUDED.platform_cert_id,
+            fee = EXCLUDED.fee, experience = EXCLUDED.experience, rating = EXCLUDED.rating, phone = EXCLUDED.phone,
             therapies = EXCLUDED.therapies, status = EXCLUDED.status
-        `, [newTherapist.id, newTherapist.name, thEmail, passwordHash, 'therapist', newTherapist.specialty, newTherapist.qualification, newTherapist.experience, newTherapist.rating, newTherapist.phone, newTherapist.therapies, 'active']);
+        `, [newTherapist.id, newTherapist.name, thEmail, passwordHash, 'therapist', newTherapist.specialty, newTherapist.qualification, newTherapist.registrationNumber, newTherapist.platformCertId, newTherapist.fee, newTherapist.experience, newTherapist.rating, newTherapist.phone, newTherapist.therapies, 'active']);
       } catch (dbErr) {
         console.warn('[Admin DB Sync addTherapist]', dbErr.message);
       }
@@ -1010,39 +1089,49 @@ exports.addTherapist = async (req, res) => {
 exports.updateTherapist = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, email, phone, qualification, specialty, rating, experience, therapies, password } = req.body;
+    const { name, email, phone, qualification, registrationNumber, fee, specialty, rating, experience, therapies, therapyCatalog, password } = req.body;
 
     const therapists = readFileHelper(therapistsFilePath, localTherapists);
     const idx = therapists.findIndex(t => t.id === id);
     if (idx === -1) return res.status(404).json({ message: 'Therapist not found' });
 
-    const parsedTherapies = therapies ? (Array.isArray(therapies) ? therapies : therapies.split(',').map(s => s.trim()).filter(Boolean)) : therapists[idx].therapies;
+    const nextCatalog = (Array.isArray(therapyCatalog) && therapyCatalog.length > 0) || therapies
+      ? buildTherapyCatalog(therapyCatalog, therapies, therapists[idx].therapyPricing)
+      : buildTherapyCatalog(therapists[idx].therapyCatalog, therapists[idx].therapies, therapists[idx].therapyPricing);
 
-    therapists[idx] = {
+    therapists[idx] = normalizeTherapistRecord({
       ...therapists[idx],
       name: name ? name.trim() : therapists[idx].name,
       email: email ? email.trim().toLowerCase() : therapists[idx].email,
       phone: phone !== undefined ? phone.trim() : therapists[idx].phone,
       qualification: qualification !== undefined ? qualification.trim() : therapists[idx].qualification,
+      registrationNumber: registrationNumber !== undefined ? String(registrationNumber).trim() : (therapists[idx].registrationNumber || ''),
+      platformCertId: therapists[idx].platformCertId || `VN-TH-${id}`,
+      fee: fee !== undefined && fee !== '' ? sanitizePrice(fee, therapists[idx].fee || 799) : (therapists[idx].fee !== undefined ? therapists[idx].fee : 799),
       specialty: specialty ? specialty.trim() : therapists[idx].specialty,
       rating: rating !== undefined ? parseFloat(rating) : therapists[idx].rating,
       experience: experience || therapists[idx].experience,
-      therapies: parsedTherapies
-    };
+      therapies: nextCatalog.map(item => item.name),
+      therapyCatalog: nextCatalog
+    });
     writeFileHelper(therapistsFilePath, therapists);
 
     // Sync provider account
     const accounts = readFileHelper(accountsFilePath, []);
     const accIdx = accounts.findIndex(a => a.id === id || (therapists[idx].email && a.email.toLowerCase() === therapists[idx].email.toLowerCase()));
     if (accIdx !== -1) {
-      if (name) accounts[accIdx].name = name.trim();
-      if (email) accounts[accIdx].email = email.trim().toLowerCase();
-      if (phone !== undefined) accounts[accIdx].phone = phone.trim();
-      if (qualification !== undefined) accounts[accIdx].qualification = qualification.trim();
-      if (specialty) accounts[accIdx].specialty = specialty.trim();
-      if (experience) accounts[accIdx].experience = experience;
-      if (parsedTherapies) accounts[accIdx].therapies = parsedTherapies;
-      if (rating !== undefined) accounts[accIdx].rating = parseFloat(rating);
+      accounts[accIdx].name = therapists[idx].name;
+      accounts[accIdx].email = therapists[idx].email;
+      accounts[accIdx].phone = therapists[idx].phone;
+      accounts[accIdx].qualification = therapists[idx].qualification;
+      accounts[accIdx].registrationNumber = therapists[idx].registrationNumber;
+      accounts[accIdx].platformCertId = therapists[idx].platformCertId;
+      accounts[accIdx].fee = therapists[idx].fee;
+      accounts[accIdx].specialty = therapists[idx].specialty;
+      accounts[accIdx].experience = therapists[idx].experience;
+      accounts[accIdx].therapies = therapists[idx].therapies;
+      accounts[accIdx].therapyCatalog = therapists[idx].therapyCatalog;
+      accounts[accIdx].rating = therapists[idx].rating;
       if (password && password.trim()) {
         const bcrypt = require('bcryptjs');
         accounts[accIdx].passwordHash = await bcrypt.hash(password.trim(), 10);
@@ -1052,23 +1141,26 @@ exports.updateTherapist = async (req, res) => {
 
     if (pool && isPoolReady && isPoolReady()) {
       try {
+        await ensurePgCatalogColumns();
         await pool.query(`
           UPDATE therapists SET
             name = COALESCE($1, name), email = COALESCE($2, email), phone = COALESCE($3, phone),
-            qualification = COALESCE($4, qualification), specialty = COALESCE($5, specialty),
-            rating = COALESCE($6, rating), experience = COALESCE($7, experience),
-            therapies = COALESCE($8, therapies)
-          WHERE id = $9
-        `, [therapists[idx].name, therapists[idx].email, therapists[idx].phone, therapists[idx].qualification, therapists[idx].specialty, therapists[idx].rating, therapists[idx].experience, therapists[idx].therapies, id]);
+            qualification = COALESCE($4, qualification), registration_number = COALESCE($5, registration_number),
+            platform_cert_id = COALESCE($6, platform_cert_id), fee = COALESCE($7, fee),
+            specialty = COALESCE($8, specialty), rating = COALESCE($9, rating), experience = COALESCE($10, experience),
+            therapies = COALESCE($11, therapies), therapy_catalog = COALESCE($12, therapy_catalog)
+          WHERE id = $13
+        `, [therapists[idx].name, therapists[idx].email, therapists[idx].phone, therapists[idx].qualification, therapists[idx].registrationNumber, therapists[idx].platformCertId, therapists[idx].fee, therapists[idx].specialty, therapists[idx].rating, therapists[idx].experience, therapists[idx].therapies, JSON.stringify(therapists[idx].therapyCatalog), id]);
 
         await pool.query(`
           UPDATE provider_accounts SET
             name = COALESCE($1, name), email = COALESCE($2, email), phone = COALESCE($3, phone),
-            qualification = COALESCE($4, qualification), specialty = COALESCE($5, specialty),
-            rating = COALESCE($6, rating), experience = COALESCE($7, experience),
-            therapies = COALESCE($8, therapies)
-          WHERE id = $9 OR email = $2
-        `, [therapists[idx].name, therapists[idx].email, therapists[idx].phone, therapists[idx].qualification, therapists[idx].specialty, therapists[idx].rating, therapists[idx].experience, therapists[idx].therapies, id]);
+            qualification = COALESCE($4, qualification), registration_number = COALESCE($5, registration_number),
+            platform_cert_id = COALESCE($6, platform_cert_id), fee = COALESCE($7, fee),
+            specialty = COALESCE($8, specialty), rating = COALESCE($9, rating), experience = COALESCE($10, experience),
+            therapies = COALESCE($11, therapies)
+          WHERE id = $12 OR email = $2
+        `, [therapists[idx].name, therapists[idx].email, therapists[idx].phone, therapists[idx].qualification, therapists[idx].registrationNumber, therapists[idx].platformCertId, therapists[idx].fee, therapists[idx].specialty, therapists[idx].rating, therapists[idx].experience, therapists[idx].therapies, id]);
       } catch (dbErr) {
         console.warn('[Admin DB Sync updateTherapist]', dbErr.message);
       }
@@ -1152,9 +1244,13 @@ exports.getProviderAccounts = async (req, res) => {
       role: a.role,
       phone: a.phone || '',
       qualification: a.qualification || '',
+      registrationNumber: a.registrationNumber || '',
+      platformCertId: a.platformCertId || `${a.role === 'doctor' ? 'VN-DOC' : 'VN-TH'}-${a.id}`,
+      fee: a.fee !== undefined ? a.fee : (a.role === 'doctor' ? 499 : 799),
       specialty: a.specialty || '',
       experience: a.experience || '',
       therapies: a.therapies || [],
+      therapyCatalog: a.therapyCatalog || [],
       rating: a.rating ? parseFloat(a.rating) : 4.5,
       createdAt: a.createdAt || new Date().toISOString()
     }));

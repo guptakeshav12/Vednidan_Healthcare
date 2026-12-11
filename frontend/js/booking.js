@@ -6,10 +6,26 @@ const Booking = {
   selectedTimeSlot: null,
   
   doctors: [
-    { id: 101, name: "Dr. Vasudev Shashtri", specialty: "Nadi Pariksha & Pulse Diagnosis", rating: 4.9, experience: "22 yrs exp", avatar: "assets/doctor_avatar.png" },
-    { id: 102, name: "Dr. Ananya Mishra", specialty: "Ayurvedic Skincare & Hair Expert", rating: 4.8, experience: "14 yrs exp", avatar: "assets/doctor_avatar.png" },
-    { id: 103, name: "Dr. Raghavan Nair", specialty: "Panchakarma & Pain Specialist", rating: 4.9, experience: "18 yrs exp", avatar: "assets/doctor_avatar.png" }
+    { id: 101, name: "Dr. Vasudev Shashtri", qualification: "BAMS, MD (Ayurveda), Ph.D (Dravyaguna)", registrationNumber: "", platformCertId: "VN-DOC-101", specialty: "Nadi Pariksha & Pulse Diagnosis", fee: 499, rating: 4.9, experience: "22 yrs exp", avatar: "assets/doctor_avatar.png" },
+    { id: 102, name: "Dr. Ananya Mishra", qualification: "BAMS, Fellowship in Ayurvedic Dermatology", registrationNumber: "", platformCertId: "VN-DOC-102", specialty: "Ayurvedic Skincare & Hair Expert", fee: 499, rating: 4.8, experience: "14 yrs exp", avatar: "assets/doctor_avatar.png" },
+    { id: 103, name: "Dr. Raghavan Nair", qualification: "BAMS, PG Diploma in Panchakarma", registrationNumber: "", platformCertId: "VN-DOC-103", specialty: "Panchakarma & Pain Specialist", fee: 499, rating: 4.9, experience: "18 yrs exp", avatar: "assets/doctor_avatar.png" }
   ],
+
+  escapeHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  getDoctorFee(doc) {
+    if (!doc) return 499;
+    const raw = doc.fee;
+    if (raw === undefined || raw === null || raw === '' || Number.isNaN(Number(raw))) return 499;
+    return Math.max(0, Math.round(Number(raw)));
+  },
 
   async init() {
     await this.fetchDoctors();
@@ -19,14 +35,18 @@ const Booking = {
 
   async fetchDoctors() {
     try {
-      const response = await fetch(`${window.API_BASE || '/api'}/booking/doctors`);
+      const response = await fetch(`${window.API_BASE || '/api'}/booking/doctors?t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
         if (data.doctors && data.doctors.length > 0) {
           this.doctors = data.doctors.map(d => ({
             ...d,
+            fee: this.getDoctorFee(d),
+            registrationNumber: d.registrationNumber || '',
+            platformCertId: d.platformCertId || `VN-DOC-${d.id}`,
+            qualification: d.qualification || 'BAMS, Ayurvedic Physician',
             avatar: d.avatar || 'assets/doctor_avatar.png',
-            experience: d.experience ? (d.experience.includes('exp') ? d.experience : `${d.experience} exp`) : '10 yrs exp'
+            experience: d.experience ? (d.experience.includes('exp') || d.experience.includes('years') ? d.experience : `${d.experience} exp`) : '10 yrs exp'
           }));
         }
       }
@@ -34,42 +54,87 @@ const Booking = {
       console.warn('Could not fetch dynamic doctors, using default list:', e);
     }
     this.renderDoctors();
+    this.renderHomepageDoctors();
+    this.updateDoctorTabLabel();
+  },
+
+  updateDoctorTabLabel() {
+    const tabBtn = document.getElementById('tab-btn-doctor');
+    if (!tabBtn || !this.doctors.length) return;
+    const fees = this.doctors.map(d => this.getDoctorFee(d));
+    const minFee = Math.min(...fees);
+    tabBtn.innerHTML = `<i class="ri-nurse-line" style="font-size: 18px;"></i> Book Doctor (From ₹${minFee})`;
+  },
+
+  renderHomepageDoctors() {
+    const grid = document.getElementById('homepage-doctors-grid');
+    if (!grid || !this.doctors.length) return;
+
+    const showcaseDocs = this.doctors.slice(0, 6);
+    grid.innerHTML = showcaseDocs.map(doc => {
+      const fee = this.getDoctorFee(doc);
+      const regText = doc.registrationNumber
+        ? `Reg: ${this.escapeHtml(doc.registrationNumber)}`
+        : `Cert ID: ${this.escapeHtml(doc.platformCertId || `VN-DOC-${doc.id}`)}`;
+      return `
+        <div class="doctor-card-home" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s;">
+          <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 12px;">
+            <img src="${this.escapeHtml(doc.avatar)}" alt="${this.escapeHtml(doc.name)}" style="width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid #27ae60;" onerror="this.src='assets/doctor_avatar.png'">
+            <div>
+              <h4 style="margin: 0; font-size: 16px; color: var(--primary-dark); font-weight: 700;">${this.escapeHtml(doc.name)}</h4>
+              <div style="font-size: 11.5px; color: #15803d; font-weight: 600; margin-top: 2px;">${this.escapeHtml(doc.qualification || 'BAMS, Ayurveda')}</div>
+              <div style="font-size: 12px; color: #27ae60; font-weight: 600; margin-top: 2px;">${this.escapeHtml(doc.specialty)}</div>
+              <div style="font-size: 11px; color: #64748b; margin-top: 3px;"><i class="ri-briefcase-line"></i> ${this.escapeHtml(doc.experience)} &bull; <i class="ri-star-fill" style="color: #f59e0b;"></i> ${doc.rating}</div>
+            </div>
+          </div>
+          <div style="margin-bottom: 14px; flex-grow: 1;">
+            <span class="doctor-reg-badge"><i class="ri-verified-badge-line"></i> ${regText}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 12px;">
+            <div>
+              <span style="font-size: 10px; color: #64748b; display: block;">Consultation Fee</span>
+              <strong style="color: var(--primary-dark); font-size: 16px;">₹${fee}</strong>
+            </div>
+            <button type="button" class="btn-primary" onclick="switchUnifiedBookingTab('doctor'); if (window.Booking && Booking.selectDoctorById) Booking.selectDoctorById(${Number(doc.id)});" style="padding: 8px 16px; font-size: 12px; border-radius: 6px;">
+              <i class="ri-calendar-check-line"></i> Book Slot
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
   },
 
   setupListeners() {
-    // Listen for doctor selection changes
     const doctorList = document.getElementById('doctor-booking-list');
     if (doctorList) {
       doctorList.addEventListener('click', (e) => {
         const row = e.target.closest('.doctor-booking-row');
         if (!row) return;
 
-        // Toggle row active states
         document.querySelectorAll('.doctor-booking-row').forEach(r => r.classList.remove('active'));
         row.classList.add('active');
 
-        // Set select radio check
         const radio = row.querySelector('.doctor-select-radio');
         if (radio) radio.checked = true;
 
         this.selectedDoctorId = parseInt(row.dataset.id);
-        this.selectedTimeSlot = null; // Reset slot
-        
-        // Unlock step 2 section
+        this.selectedTimeSlot = null;
+
         const step2 = document.getElementById('booking-datetime-section');
         if (step2) {
           step2.style.opacity = '1';
           step2.style.pointerEvents = 'auto';
         }
 
-        // If date is already selected, refresh slots
+        this.updateConfirmButtonLabel();
+        this.updateBookingSummary();
+
         if (this.selectedDateString) {
           this.fetchSlots();
         }
       });
     }
 
-    // Listen for calendar date cards click
     const calendarRow = document.getElementById('calendar-days-row');
     if (calendarRow) {
       calendarRow.addEventListener('click', (e) => {
@@ -80,13 +145,12 @@ const Booking = {
         card.classList.add('active');
 
         this.selectedDateString = card.dataset.date;
-        this.selectedTimeSlot = null; // Reset slot
+        this.selectedTimeSlot = null;
 
         this.fetchSlots();
       });
     }
 
-    // Listen for time slot chip click
     const slotsGrid = document.getElementById('booking-slots-grid');
     if (slotsGrid) {
       slotsGrid.addEventListener('click', (e) => {
@@ -98,18 +162,17 @@ const Booking = {
 
         this.selectedTimeSlot = chip.dataset.time;
 
-        // Unlock step 3 section
         const step3 = document.getElementById('booking-patient-section');
         if (step3) {
           step3.style.opacity = '1';
           step3.style.pointerEvents = 'auto';
         }
 
+        this.updateConfirmButtonLabel();
         this.updateBookingSummary();
       });
     }
 
-    // Submit consultation booking
     const bookingForm = document.getElementById('booking-details-form');
     if (bookingForm) {
       bookingForm.addEventListener('submit', (e) => {
@@ -119,12 +182,23 @@ const Booking = {
     }
   },
 
+  updateConfirmButtonLabel() {
+    const confirmBtn = document.getElementById('confirm-booking-btn');
+    if (!confirmBtn) return;
+    const doc = this.doctors.find(d => d.id === this.selectedDoctorId);
+    if (!doc) {
+      confirmBtn.innerHTML = `Confirm Appointment &amp; Generate Slot Receipt`;
+      return;
+    }
+    const fee = this.getDoctorFee(doc);
+    confirmBtn.innerHTML = `<i class="ri-qr-code-line"></i> Pay ₹${fee} &amp; Confirm Appointment`;
+  },
+
   selectDoctorById(doctorId) {
     const id = parseInt(doctorId);
     this.selectedDoctorId = id;
     this.selectedTimeSlot = null;
 
-    // Highlight row
     document.querySelectorAll('.doctor-booking-row').forEach(row => {
       if (parseInt(row.dataset.id) === id) {
         row.classList.add('active');
@@ -135,14 +209,12 @@ const Booking = {
       }
     });
 
-    // Unlock step 2
     const step2 = document.getElementById('booking-datetime-section');
     if (step2) {
       step2.style.opacity = '1';
       step2.style.pointerEvents = 'auto';
     }
 
-    // Auto-select first available date if none selected
     if (!this.selectedDateString) {
       const firstDateCard = document.querySelector('.calendar-date-card');
       if (firstDateCard) {
@@ -152,6 +224,7 @@ const Booking = {
       this.fetchSlots();
     }
 
+    this.updateConfirmButtonLabel();
     this.updateBookingSummary();
   },
 
@@ -159,20 +232,32 @@ const Booking = {
     const list = document.getElementById('doctor-booking-list');
     if (!list) return;
 
-    list.innerHTML = this.doctors.map(doc => `
-      <div class="doctor-booking-row" data-id="${doc.id}">
-        <img class="doctor-booking-avatar" src="${doc.avatar}" alt="${doc.name}" onerror="this.src='https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&q=80&w=100'">
+    list.innerHTML = this.doctors.map(doc => {
+      const fee = this.getDoctorFee(doc);
+      const regText = doc.registrationNumber
+        ? `Reg. / License No: ${this.escapeHtml(doc.registrationNumber)}`
+        : `Certified ID: ${this.escapeHtml(doc.platformCertId || `VN-DOC-${doc.id}`)}`;
+      const isActive = this.selectedDoctorId === doc.id;
+      return `
+      <div class="doctor-booking-row ${isActive ? 'active' : ''}" data-id="${doc.id}">
+        <img class="doctor-booking-avatar" src="${this.escapeHtml(doc.avatar)}" alt="${this.escapeHtml(doc.name)}" onerror="this.src='https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&q=80&w=100'">
         <div class="doctor-booking-info">
-          <div class="doctor-booking-name">${doc.name}</div>
-          <div class="doctor-booking-specialty">${doc.specialty}</div>
+          <div class="doctor-booking-header-row">
+            <div class="doctor-booking-name">${this.escapeHtml(doc.name)}</div>
+            <span class="doctor-fee-pill">₹${fee} Consultation</span>
+          </div>
+          <div class="doctor-qual-line">${this.escapeHtml(doc.qualification || 'BAMS, Ayurveda')}</div>
+          <div class="doctor-reg-badge"><i class="ri-shield-check-line"></i> ${regText}</div>
+          <div class="doctor-booking-specialty">${this.escapeHtml(doc.specialty)}</div>
           <div class="doctor-booking-meta">
             <span><i class="ri-star-fill" style="color: var(--secondary);"></i> ${doc.rating}</span>
-            <span><i class="ri-briefcase-line"></i> ${doc.experience}</span>
+            <span><i class="ri-briefcase-line"></i> ${this.escapeHtml(doc.experience)}</span>
           </div>
         </div>
-        <input type="radio" name="selected_doctor" class="doctor-select-radio" value="${doc.id}">
+        <input type="radio" name="selected_doctor" class="doctor-select-radio" value="${doc.id}" ${isActive ? 'checked' : ''}>
       </div>
-    `).join('');
+    `;
+    }).join('');
   },
 
   renderCalendarDays() {
@@ -190,16 +275,9 @@ const Booking = {
       const dayName = weekdays[date.getDay()];
       const dayNum = date.getDate();
       const monthName = months[date.getMonth()];
-      
-      // Date string format YYYY-MM-DD
       const dateStr = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${dayNum.toString().padStart(2, '0')}`;
 
-      days.push({
-        dayName,
-        dayNum,
-        monthName,
-        dateStr
-      });
+      days.push({ dayName, dayNum, monthName, dateStr });
     }
 
     daysRow.innerHTML = days.map(d => `
@@ -230,7 +308,6 @@ const Booking = {
       const data = await response.json();
 
       this.renderSlots(data.slots);
-
     } catch (e) {
       console.error(e);
       if (slotsGrid) {
@@ -251,8 +328,8 @@ const Booking = {
     slotsGrid.innerHTML = slots.map(slot => {
       const statusClass = slot.isAvailable ? 'available' : 'booked';
       return `
-        <div class="time-slot-chip ${statusClass}" data-time="${slot.time}">
-          ${slot.time}
+        <div class="time-slot-chip ${statusClass}" data-time="${this.escapeHtml(slot.time)}">
+          ${this.escapeHtml(slot.time)}
         </div>
       `;
     }).join('');
@@ -268,8 +345,12 @@ const Booking = {
     }
 
     const doctor = this.doctors.find(d => d.id === this.selectedDoctorId);
-    
-    // Format Date beautifully
+    if (!doctor) return;
+    const fee = this.getDoctorFee(doctor);
+    const regDisplay = doctor.registrationNumber
+      ? this.escapeHtml(doctor.registrationNumber)
+      : this.escapeHtml(doctor.platformCertId || `VN-DOC-${doctor.id}`);
+
     const d = new Date(this.selectedDateString);
     const dateFormatted = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -277,15 +358,19 @@ const Booking = {
     summaryBox.innerHTML = `
       <div class="booking-summary-row">
         <span class="booking-summary-label">Doctor Reference:</span>
-        <span>${doctor.name} (${doctor.specialty})</span>
+        <span>${this.escapeHtml(doctor.name)} (${this.escapeHtml(doctor.specialty)})</span>
+      </div>
+      <div class="booking-summary-row">
+        <span class="booking-summary-label">Reg. / License No:</span>
+        <span><strong>${regDisplay}</strong></span>
       </div>
       <div class="booking-summary-row">
         <span class="booking-summary-label">Consultation Slot:</span>
-        <span>${dateFormatted} at <strong>${this.selectedTimeSlot}</strong></span>
+        <span>${dateFormatted} at <strong>${this.escapeHtml(this.selectedTimeSlot)}</strong></span>
       </div>
       <div class="booking-summary-row">
         <span class="booking-summary-label">Fee Amount:</span>
-        <span style="font-weight: 800; color: var(--primary-dark);">₹499 (Online Session)</span>
+        <span style="font-weight: 800; color: var(--primary-dark);">₹${fee} (Online Session)</span>
       </div>
     `;
   },
@@ -318,27 +403,27 @@ const Booking = {
       return;
     }
 
-    const doc = this.doctors.find(d => d.id === this.selectedDoctorId) || { name: 'Ayurvedic Specialist', specialty: 'General' };
+    const doc = this.doctors.find(d => d.id === this.selectedDoctorId) || { name: 'Ayurvedic Specialist', specialty: 'General', fee: 499 };
+    const docFee = this.getDoctorFee(doc);
     const dateObj = new Date(this.selectedDateString);
     const dateFormatted = dateObj.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
-    // Open Payment Modal with ₹499 UPI QR Code
     if (typeof BookingPaymentModal !== 'undefined') {
       BookingPaymentModal.open({
         title: 'Doctor Consultation Fee',
         specialistName: `${doc.name} (${doc.specialty})`,
         slotText: `${dateFormatted} at ${this.selectedTimeSlot}`,
-        amount: 499,
+        amount: docFee,
         onConfirmed: async (paymentInfo) => {
-          await this.executeBookingWithPayment(paymentInfo, patientName, patientEmail, symptom, doc, dateFormatted);
+          await this.executeBookingWithPayment(paymentInfo, patientName, patientEmail, symptom, doc, docFee, dateFormatted);
         }
       });
     } else {
-      this.executeBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: 499 }, patientName, patientEmail, symptom, doc, dateFormatted);
+      this.executeBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: docFee }, patientName, patientEmail, symptom, doc, docFee, dateFormatted);
     }
   },
 
-  async executeBookingWithPayment(paymentInfo, patientName, patientEmail, symptom, doc, dateFormatted) {
+  async executeBookingWithPayment(paymentInfo, patientName, patientEmail, symptom, doc, docFee, dateFormatted) {
     const confirmBtn = document.getElementById('confirm-booking-btn');
     if (confirmBtn) {
       confirmBtn.disabled = true;
@@ -356,7 +441,7 @@ const Booking = {
           patientName,
           patientEmail,
           symptom,
-          amount: paymentInfo.amount || 499,
+          amount: paymentInfo.amount !== undefined ? paymentInfo.amount : docFee,
           paymentMethod: paymentInfo.paymentMethod || 'UPI Direct',
           paymentStatus: 'Paid',
           paymentId: paymentInfo.paymentId || ('UPI-DOC-' + Date.now())
@@ -366,23 +451,24 @@ const Booking = {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Booking submission failed');
 
-      // Trigger checkout success modal with payment confirmed details
+      const finalAmount = data.booking?.amount !== undefined ? data.booking.amount : docFee;
       const checkoutSuccessOverlay = document.getElementById('checkout-success-overlay');
       const successTitle = checkoutSuccessOverlay?.querySelector('.success-title');
       const summaryText = document.getElementById('success-invoice-summary');
 
       if (successTitle) successTitle.textContent = "Consultation Booked & Paid! ✔";
       if (summaryText) {
+        const regDisplay = doc.registrationNumber || doc.platformCertId || `VN-DOC-${doc.id}`;
         summaryText.innerHTML = `
-          Your consultation with <strong>${doc.name}</strong> is confirmed:
+          Your consultation with <strong>${this.escapeHtml(doc.name)}</strong> (${this.escapeHtml(regDisplay)}) is confirmed:
           <div class="booking-success-details" style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:16px; margin:15px 0;">
             <div style="margin-bottom:6px;"><i class="ri-calendar-event-line" style="color:#16a34a;"></i> <strong>Date:</strong> ${dateFormatted}</div>
-            <div style="margin-bottom:6px;"><i class="ri-time-line" style="color:#16a34a;"></i> <strong>Time:</strong> ${this.selectedTimeSlot} (Online Video Call)</div>
-            <div style="margin-bottom:6px;"><i class="ri-user-line" style="color:#16a34a;"></i> <strong>Patient:</strong> ${patientName} (${patientEmail})</div>
-            <div style="margin-bottom:6px;"><i class="ri-shield-check-line" style="color:#16a34a;"></i> <strong>Payment Status:</strong> <span style="color:#15803d; font-weight:800;">PAID (₹${paymentInfo.amount || 499} via UPI Direct)</span></div>
+            <div style="margin-bottom:6px;"><i class="ri-time-line" style="color:#16a34a;"></i> <strong>Time:</strong> ${this.escapeHtml(this.selectedTimeSlot)} (Online Video Call)</div>
+            <div style="margin-bottom:6px;"><i class="ri-user-line" style="color:#16a34a;"></i> <strong>Patient:</strong> ${this.escapeHtml(patientName)} (${this.escapeHtml(patientEmail)})</div>
+            <div style="margin-bottom:6px;"><i class="ri-shield-check-line" style="color:#16a34a;"></i> <strong>Payment Status:</strong> <span style="color:#15803d; font-weight:800;">PAID (₹${finalAmount} via UPI Direct)</span></div>
             <div><i class="ri-file-list-3-line" style="color:#16a34a;"></i> <strong>Booking Reference:</strong> #BK-${data.booking.id}</div>
           </div>
-          <p style="margin-top: 15px; color:#4b5563;">A secure video consultation link and receipt has been sent to <strong>${patientEmail}</strong>. Please join 5 minutes before your schedule.</p>
+          <p style="margin-top: 15px; color:#4b5563;">A secure video consultation link and receipt has been sent to <strong>${this.escapeHtml(patientEmail)}</strong>. Please join 5 minutes before your schedule.</p>
         `;
       }
 
@@ -395,7 +481,7 @@ const Booking = {
     } finally {
       if (confirmBtn) {
         confirmBtn.disabled = false;
-        confirmBtn.innerHTML = `<i class="ri-qr-code-line"></i> Pay ₹499 &amp; Confirm Appointment`;
+        this.updateConfirmButtonLabel();
       }
     }
   },
@@ -421,7 +507,8 @@ const Booking = {
     const sympt = document.getElementById('booking-patient-symptoms');
     if (sympt) sympt.value = '';
 
-    // Lock sections back
+    this.updateConfirmButtonLabel();
+
     const step2 = document.getElementById('booking-datetime-section');
     const step3 = document.getElementById('booking-patient-section');
     if (step2) {
@@ -435,19 +522,16 @@ const Booking = {
   }
 };
 
-// Start Booking script
 document.addEventListener('DOMContentLoaded', () => {
   Booking.init();
 });
 
-// Unified Booking Tab Switcher (Single Page Doctor + Therapist)
 window.switchUnifiedBookingTab = function(type) {
   const docSection = document.getElementById('unified-doctor-section');
   const thSection = document.getElementById('unified-therapist-section');
   const btnDoc = document.getElementById('tab-btn-doctor');
   const btnTh = document.getElementById('tab-btn-therapist');
 
-  // Navigate to booking-page if not currently active
   if (typeof App !== 'undefined' && App.navigateTo) {
     App.navigateTo('booking-page');
   } else {
