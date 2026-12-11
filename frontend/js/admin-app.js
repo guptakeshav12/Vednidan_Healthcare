@@ -283,8 +283,8 @@ const AdminApp = {
         descEl.textContent = 'Review login credentials, phone, specialties, rating, and manage partner logins.';
         break;
       case 'ai-consultations':
-        titleEl.textContent = 'AI Doctor Consultation Logs';
-        descEl.textContent = 'Review all AI Doctor consultations — patient details, dosha analysis, and prescribed Ayurvedic treatments.';
+        titleEl.textContent = 'Vednidan AI Consultation Logs';
+        descEl.textContent = 'Review all Vednidan AI consultations — patient details, dosha analysis, and prescribed Ayurvedic treatments.';
         break;
       case 'b2b-inquiries':
         titleEl.textContent = 'B2B Hospital & Consultancy Inquiries';
@@ -1480,7 +1480,7 @@ AdminApp.renderConsultations = function(logs) {
   const tbody = document.getElementById('consultations-tbody');
   if (!tbody) return;
   if (!logs || logs.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--admin-text-muted);">No AI consultations recorded yet. Consultations appear here in real-time when patients consult Charaka AI.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--admin-text-muted);">No AI consultations recorded yet. Consultations appear here in real-time when patients consult Vednidan AI.</td></tr>`;
     return;
   }
   const doshaColors = { vata: '#8b5cf6', pitta: '#f59e0b', kapha: '#10b981' };
@@ -1598,7 +1598,7 @@ window.viewAIConsultationDetail = (logId) => {
       </div>` : ''}
       ${log.advice ? `
       <div class="detail-item-card" style="grid-column: 1/-1;">
-        <span class="detail-label">Charaka AI Clinical Advice &amp; Lifestyle Guidelines</span>
+        <span class="detail-label">Vednidan AI Clinical Advice &amp; Lifestyle Guidelines</span>
         <div class="detail-value" style="font-size:13px; font-weight:400; line-height:1.5; color:#e2e8f0;">${log.advice.replace(/\n/g, '<br>')}</div>
       </div>` : ''}
       <div class="detail-item-card" style="grid-column: 1/-1;">
@@ -1699,7 +1699,7 @@ AdminApp.fetchSettings = async function() {
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;font-size:12px;">
                 <label style="display:flex;align-items:center;gap:8px;cursor:pointer;background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;">
-                  <input type="checkbox" id="ctrl-ai-doctor" ${data.controls?.aiDoctorEnabled !== false ? 'checked' : ''}> AI Doctor Active
+                  <input type="checkbox" id="ctrl-ai-doctor" ${data.controls?.aiDoctorEnabled !== false ? 'checked' : ''}> Vednidan AI Active
                 </label>
                 <label style="display:flex;align-items:center;gap:8px;cursor:pointer;background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;">
                   <input type="checkbox" id="ctrl-store-orders" ${data.controls?.storeOrdersEnabled !== false ? 'checked' : ''}> Store Orders Active

@@ -70,7 +70,7 @@ const Api = {
         },
         body: JSON.stringify({ message })
       });
-      if (!response.ok) throw new Error('Error getting response from AI Doctor');
+      if (!response.ok) throw new Error('Error getting response from Vednidan AI');
       return await response.json();
     } catch (error) {
       console.error('API Error (consultDoctor):', error);

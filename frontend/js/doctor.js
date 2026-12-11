@@ -117,7 +117,7 @@ const Doctor = {
   },
 
   renderWelcomeMessage() {
-    const welcomeText = `Namaste 🙏 Welcome to VedNidan AI Doctor. Please choose your preferred language to begin / कृपया अपनी पसंदीदा भाषा चुनें / कृपया तुमची सोयीची भाषा निवडा:`;
+    const welcomeText = `Namaste 🙏 Welcome to Vednidan AI. Please choose your preferred language to begin / कृपया अपनी पसंदीदा भाषा चुनें / कृपया तुमची सोयीची भाषा निवडा:`;
     this.appendMessage('doctor', welcomeText, [], ["English", "Hindi (हिंदी)", "Marathi (मराठी)"]);
   },
 
@@ -156,7 +156,7 @@ const Doctor = {
         })
       });
 
-      if (!response.ok) throw new Error('Failed to consult AI Doctor');
+      if (!response.ok) throw new Error('Failed to consult Vednidan AI');
       const data = await response.json();
 
       // Disable typing loader state
@@ -721,7 +721,7 @@ const Doctor = {
     }
     page.ctx.fillStyle = '#0d3b26';
     page.ctx.font = 'bold 26px "Nirmala UI", "Segoe UI", sans-serif';
-    page.ctx.fillText('VedNidan Healthcare — Charak AI Consultation Engine', M + 115, page.y + 34);
+    page.ctx.fillText('VedNidan Healthcare — Vednidan AI Consultation Engine', M + 115, page.y + 34);
     page.ctx.fillStyle = '#64748b';
     page.ctx.font = '21px "Nirmala UI", "Segoe UI", sans-serif';
     page.ctx.fillText('This AI Ayurvedic guidance report is verified for informational support. Always consult a Vaidya.', M + 115, page.y + 72);
@@ -977,7 +977,7 @@ const Doctor = {
       doc.addImage(logoDataUrl, 'PNG', margin, y, 15, 15);
     }
     doc.setFontSize(8.5); doc.setFont('helvetica', 'bold'); doc.setTextColor(13, 59, 38);
-    doc.text('VedNidan AI Doctor - Charak Consultation Engine', margin + 19, y + 5.5);
+    doc.text('Vednidan AI - Consultation Engine', margin + 19, y + 5.5);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
     doc.text('AI-generated Ayurvedic wellness report. Not a substitute for in-person clinical diagnosis.', margin + 19, y + 10.5);
     doc.text('Always consult a licensed Ayurvedic physician (Vaidya) before modifying prescribed treatments.', margin + 19, y + 14.5);

@@ -789,7 +789,7 @@ const Cart = {
         <div class="cart-empty-state">
           <div class="cart-empty-icon"><i class="ri-shopping-basket-line"></i></div>
           <h3>Your cart is empty</h3>
-          <p>Add remedies from our store or consult the AI Doctor to receive health recommendations.</p>
+          <p>Add remedies from our store or consult Vednidan AI to receive health recommendations.</p>
         </div>
       `;
       

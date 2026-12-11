@@ -1417,11 +1417,11 @@ exports.consultDoctor = (req, res) => {
       nextStep = 1;
 
       if (lang === 'hi') {
-        reply = "नमस्ते 🙏 वेदनिदान एआई डॉक्टर में आपका स्वागत है। कृपया मुझे अपना **नाम** बताएं:";
+        reply = "नमस्ते 🙏 वेदनिदान एआई में आपका स्वागत है। कृपया मुझे अपना **नाम** बताएं:";
       } else if (lang === 'mr') {
-        reply = "नमस्ते 🙏 वेदनिदान एआय डॉक्टरमध्ये आपले स्वागत आहे. कृपया मला तुमचे **नाव** सांगा:";
+        reply = "नमस्ते 🙏 वेदनिदान एआयमध्ये आपले स्वागत आहे. कृपया मला तुमचे **नाव** सांगा:";
       } else {
-        reply = "Namaste 🙏 Welcome to VedNidan AI Doctor. Please tell me your **Name** to begin:";
+        reply = "Namaste 🙏 Welcome to Vednidan AI. Please tell me your **Name** to begin:";
       }
       suggestedQuestions = [];
     }
@@ -1640,7 +1640,7 @@ exports.consultDoctor = (req, res) => {
         const therapyList   = tx.therapies.map(t => `  - ${t}`).join('\n');
 
         if (lang === 'hi') {
-          reply = `## 🌿 वेदनिदान आयुर्वेदिक परामर्श रिपोर्ट (Charaka Consultation Report)\n\n` +
+          reply = `## 🌿 वेदनिदान आयुर्वेदिक परामर्श रिपोर्ट (Vednidan AI Consultation Report)\n\n` +
             `---\n\n` +
             `### 📋 रोगी का नाम और विवरण (Patient Information)\n` +
             `- **नाम**: ${state.name}\n` +
@@ -1672,7 +1672,7 @@ exports.consultDoctor = (req, res) => {
 
           suggestedQuestions = ["नया परामर्श शुरू करें", "थेरेपी सत्र बुक करें", "पंचकर्म क्या है?", "मेरे दोष के बारे में बताएं"];
         } else if (lang === 'mr') {
-          reply = `## 🌿 वेदनिदान आयुर्वेदिक सल्लागार अहवाल (Charaka Consultation Report)\n\n` +
+          reply = `## 🌿 वेदनिदान आयुर्वेदिक सल्लागार अहवाल (Vednidan AI Consultation Report)\n\n` +
             `---\n\n` +
             `### 📋 रुग्णाचे नाव आणि तपशील (Patient Information)\n` +
             `- **नाव**: ${state.name}\n` +
@@ -1754,7 +1754,7 @@ exports.consultDoctor = (req, res) => {
         scores: { vata: 0, pitta: 0, kapha: 0 }
       };
       nextStep = 0;
-      reply = `Namaste 🙏 Welcome back to VedNidan AI Doctor.\nPlease choose your preferred language to begin / कृपया अपनी पसंदीदा भाषा चुनें / कृपया तुमची सोयीची भाषा निवडा:`;
+      reply = `Namaste 🙏 Welcome back to Vednidan AI.\nPlease choose your preferred language to begin / कृपया अपनी पसंदीदा भाषा चुनें / कृपया तुमची सोयीची भाषा निवडा:`;
       suggestedQuestions = ["English", "Hindi (हिंदी)", "Marathi (मराठी)"];
     }
 
@@ -1797,7 +1797,7 @@ exports.consultDoctor = (req, res) => {
     return res.json({ reply, chatState: state, recommendedProducts, suggestedQuestions, treatment: tx, kbMatch });
 
   } catch (error) {
-    console.error('[Charak AI Error]', error);
+    console.error('[Vednidan AI Error]', error);
     return res.status(500).json({ message: 'Error processing Ayurvedic consultation' });
   }
 };
