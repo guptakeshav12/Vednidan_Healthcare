@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { sendWhatsAppNotification, DEFAULT_ADMIN_WHATSAPP } = require('../utils/whatsappService');
 
 const inquiriesFilePath = path.join(__dirname, '../data/b2b_inquiries.json');
 
@@ -18,14 +19,13 @@ function writeInquiries(list) {
 }
 
 // POST /api/b2b/inquiry
-exports.submitInquiry = (req, res) => {
+exports.submitInquiry = async (req, res) => {
   try {
     const { contactName, organizationName, phone, city, email, service, requirements } = req.body || {};
     if (!contactName || !organizationName || !phone || !service) {
       return res.status(400).json({ success: false, message: 'Name, Hospital/Firm name, Phone, and Service are required.' });
     }
 
-    const inquiries = readInquiries();
     const newInquiry = {
       id: 'B2B-' + Date.now(),
       contactName: String(contactName).trim(),
@@ -39,10 +39,38 @@ exports.submitInquiry = (req, res) => {
       createdAt: new Date().toISOString()
     };
 
+    const waMessage =
+      `VedNidan B2B & Hospital Consultancy Alert\n` +
+      `Inquiry ID: ${newInquiry.id}\n` +
+      `Contact: ${newInquiry.contactName}\n` +
+      `Hospital/Firm: ${newInquiry.organizationName}\n` +
+      `Mobile: ${newInquiry.phone}${newInquiry.city ? ' | City: ' + newInquiry.city : ''}\n` +
+      `Service: ${newInquiry.service}\n` +
+      `Details: ${newInquiry.requirements || 'Consultation requested'}`;
+
+    const waResult = await sendWhatsAppNotification({
+      toPhone: DEFAULT_ADMIN_WHATSAPP,
+      recipientRole: 'admin',
+      recipientName: 'VedNidan B2B Admin Desk',
+      eventType: 'b2b_inquiry',
+      message: waMessage,
+      bookingId: newInquiry.id
+    });
+
+    newInquiry.adminWaUrl = waResult.waUrl;
+    newInquiry.whatsappDispatched = waResult.dispatchedAuto;
+
+    const inquiries = readInquiries();
     inquiries.unshift(newInquiry);
     writeInquiries(inquiries);
 
-    res.status(201).json({ success: true, inquiry: newInquiry, message: 'Consultation inquiry submitted successfully!' });
+    res.status(201).json({
+      success: true,
+      inquiry: newInquiry,
+      adminWaUrl: waResult.waUrl,
+      whatsappDispatched: waResult.dispatchedAuto,
+      message: 'Consultation inquiry submitted successfully & sent to Admin Desk!'
+    });
   } catch (err) {
     console.error('[B2B Inquiry] Submit error:', err);
     res.status(500).json({ success: false, message: 'Failed to submit inquiry.' });

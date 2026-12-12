@@ -7,6 +7,13 @@ const {
   buildTherapyCatalog,
   sanitizePrice
 } = require('../utils/catalogDefaults');
+const {
+  readPromotionsData,
+  writePromotionsData,
+  isPromotionCurrentlyValid,
+  validatePromoCodeForScope
+} = require('../utils/promotionsHelper');
+const { readLogs: readWhatsappLogs } = require('../utils/whatsappService');
 
 let pgCatalogColsReady = false;
 async function ensurePgCatalogColumns() {
@@ -119,17 +126,27 @@ exports.getBookings = async (req, res) => {
       id: b.id,
       doctorId: b.doctorId || b.doctor_id,
       doctorName: b.doctorName || b.doctor_name || 'Dr. Ayurvedic Specialist',
+      doctorRegNo: b.doctorRegNo || b.doctorCertId || '',
+      doctorCertId: b.doctorCertId || '',
       date: b.date,
       timeSlot: b.timeSlot || b.time_slot,
       patientName: b.patientName || b.patient_name,
       patientEmail: b.patientEmail || b.patient_email,
+      patientPhone: b.patientPhone || '',
       symptom: b.symptom || 'General Consultation',
-      amount: b.amount || 499,
+      amount: b.amount !== undefined ? b.amount : 499,
+      promoCode: b.promoCode || '',
       paymentMethod: b.paymentMethod || 'UPI Direct',
       paymentStatus: b.paymentStatus || 'Paid',
       status: b.status || 'Scheduled',
+      meetLink: b.meetLink || '',
       prescription: b.prescription || '',
-      videoRoomId: b.videoRoomId || b.video_room_id || '',
+      prescribedMedicines: b.prescribedMedicines || [],
+      prescribedTherapies: b.prescribedTherapies || [],
+      diagnosis: b.diagnosis || '',
+      dosage: b.dosage || '',
+      advice: b.advice || '',
+      whatsappNotifications: b.whatsappNotifications || null,
       bookedAt: b.bookedAt || b.booked_at || new Date().toISOString()
     }));
     return res.json(formatted);
@@ -170,19 +187,35 @@ exports.getTherapistBookings = async (req, res) => {
       id: b.id,
       therapistId: b.therapistId || b.therapist_id,
       therapistName: b.therapistName || b.therapist_name || 'Vaidya Ayurvedic Therapist',
+      therapistCertId: b.therapistCertId || '',
+      therapistRegNo: b.therapistRegNo || '',
+      therapistSnapshot: b.therapistSnapshot || null,
       date: b.date,
       timeSlot: b.timeSlot || b.time_slot,
       patientName: b.patientName || b.patient_name,
       patientEmail: b.patientEmail || b.patient_email,
+      patientPhone: b.patientPhone || '',
       therapyType: b.therapyType || b.therapy_type || 'Panchakarma / Abhyanga',
+      selectedTherapies: b.selectedTherapies || [],
       address: b.address || 'In-Clinic Session',
-      amount: b.amount || 799,
+      amount: b.amount !== undefined ? b.amount : 799,
+      promoCode: b.promoCode || '',
       paymentMethod: b.paymentMethod || 'UPI Direct',
       paymentStatus: b.paymentStatus || 'Paid',
       status: b.status || 'Confirmed',
       otpCode: b.otpCode || b.otp_code || '----',
+      liveLocation: b.liveLocation || null,
+      acceptedAt: b.acceptedAt || null,
+      enRouteAt: b.enRouteAt || null,
+      arrivedAt: b.arrivedAt || null,
+      startedAt: b.startedAt || null,
+      completedAt: b.completedAt || null,
+      durationMinutes: b.durationMinutes || null,
       feedback: b.feedback || '',
       rating: b.rating || 5,
+      patientRating: b.patientRating || null,
+      patientFeedback: b.patientFeedback || '',
+      whatsappNotifications: b.whatsappNotifications || null,
       bookedAt: b.bookedAt || b.booked_at || new Date().toISOString()
     }));
     return res.json(formatted);
@@ -280,75 +313,65 @@ exports.createOrder = async (req, res) => {
 
     const orderId = Date.now();
 
-    if (!isConfigured) {
-      // Fallback
-      const orders = readFileHelper(ordersFilePath);
-      const newOrder = {
-        id: orderId,
-        customerName,
-        customerEmail,
-        items,
-        subtotal: parseFloat(subtotal),
-        discount: parseFloat(discount || 0),
-        shipping: parseFloat(shipping || 0),
-        total: parseFloat(total),
-        paymentMethod: req.body.paymentMethod || 'Online (Razorpay)',
-        paymentId: req.body.paymentId || ('pay_' + Math.random().toString(36).substring(2, 10)),
-        paymentStatus: req.body.paymentMethod === 'Cash on Delivery' ? 'Due on Delivery' : 'Paid',
-        status: "Processing",
-        orderedAt: new Date().toISOString(),
-        shippingAddress,
-        shippingCity,
-        shippingState,
-        shippingZip,
-        shippingPhone
-      };
-      orders.push(newOrder);
-      writeFileHelper(ordersFilePath, orders);
-      return res.status(201).json({ success: true, order: newOrder });
-    }
+    const parsedSubtotal = Number(subtotal) || 0;
+    const parsedDiscount = Number(discount || 0) || 0;
+    const parsedShipping = Number(shipping || 0) || 0;
+    const parsedTotal = Number(total) || Math.max(0, parsedSubtotal - parsedDiscount + parsedShipping);
+    const payMethod = String(req.body.paymentMethod || 'UPI Direct').trim();
+    const isCod = payMethod.toLowerCase().includes('cash') || payMethod.toLowerCase().includes('cod');
+    const finalPaymentId = req.body.paymentId || ('PAY-' + Math.random().toString(36).substring(2, 10).toUpperCase());
+    const finalPaymentStatus = req.body.paymentStatus || (isCod ? 'Due on Delivery' : 'Paid');
 
-    // Connect to Supabase
+    // Always persist order locally first so checkout never fails on remote DB mismatch
+    const orders = readFileHelper(ordersFilePath);
     const newOrder = {
       id: orderId,
-      customer_name: customerName,
-      customer_email: customerEmail,
-      items: items,
-      subtotal: parseFloat(subtotal),
-      discount: parseFloat(discount || 0),
-      shipping: parseFloat(shipping || 0),
-      total: parseFloat(total),
-      status: 'Pending',
-      shipping_address: shippingAddress,
-      shipping_city: shippingCity,
-      shipping_state: shippingState,
-      shipping_zip: shippingZip,
-      shipping_phone: shippingPhone
+      customerName: String(customerName).trim(),
+      customerEmail: String(customerEmail).trim(),
+      items,
+      subtotal: parsedSubtotal,
+      discount: parsedDiscount,
+      shipping: parsedShipping,
+      total: parsedTotal,
+      paymentMethod: payMethod,
+      paymentId: finalPaymentId,
+      paymentStatus: finalPaymentStatus,
+      status: "Processing",
+      orderedAt: new Date().toISOString(),
+      shippingAddress: String(shippingAddress).trim(),
+      shippingCity: String(shippingCity).trim(),
+      shippingState: String(shippingState).trim(),
+      shippingZip: String(shippingZip).trim(),
+      shippingPhone: String(shippingPhone).trim()
     };
+    orders.push(newOrder);
+    writeFileHelper(ordersFilePath, orders);
 
-    const { data: dbOrder, error } = await supabase
-      .from('orders')
-      .insert(newOrder)
-      .select('*')
-      .single();
+    // Optional non-fatal Supabase sync when configured
+    if (isConfigured && supabase) {
+      try {
+        await supabase.from('orders').insert({
+          id: orderId,
+          customer_name: newOrder.customerName,
+          customer_email: newOrder.customerEmail,
+          items: newOrder.items,
+          subtotal: newOrder.subtotal,
+          discount: newOrder.discount,
+          shipping: newOrder.shipping,
+          total: newOrder.total,
+          status: 'Pending',
+          shipping_address: newOrder.shippingAddress,
+          shipping_city: newOrder.shippingCity,
+          shipping_state: newOrder.shippingState,
+          shipping_zip: newOrder.shippingZip,
+          shipping_phone: newOrder.shippingPhone
+        });
+      } catch (sbErr) {
+        console.warn('[Supabase Sync order fallback]', sbErr.message);
+      }
+    }
 
-    if (error) throw error;
-
-    // Format for return
-    const formatted = {
-      id: dbOrder.id,
-      customerName: dbOrder.customer_name,
-      customerEmail: dbOrder.customer_email,
-      items: dbOrder.items,
-      subtotal: parseFloat(dbOrder.subtotal),
-      discount: parseFloat(dbOrder.discount),
-      shipping: parseFloat(dbOrder.shipping),
-      total: parseFloat(dbOrder.total),
-      status: dbOrder.status,
-      orderedAt: dbOrder.ordered_at
-    };
-
-    res.status(201).json({ success: true, message: 'Order created successfully', order: formatted });
+    return res.status(201).json({ success: true, message: 'Order created successfully', order: newOrder });
 
   } catch (error) {
     console.error('Error creating order:', error);
@@ -1401,6 +1424,21 @@ exports.updateSystemControls = async (req, res) => {
   }
 };
 
+// GET /api/admin/public-config (Safe storefront payment & control settings)
+exports.getPublicPaymentConfig = async (req, res) => {
+  try {
+    const cfg = getAdminConfig();
+    res.json({
+      success: true,
+      upiId: cfg.upiId || process.env.UPI_ID || '9772915042icici@ybl',
+      merchantName: 'VedNidan Healthcare',
+      controls: cfg.controls
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to retrieve payment config' });
+  }
+};
+
 // GET /api/admin/settings
 exports.getSystemSettings = async (req, res) => {
   try {
@@ -1454,5 +1492,177 @@ exports.addProductCategory = async (req, res) => {
   } catch (error) {
     console.error('Error adding product category:', error);
     res.status(500).json({ message: 'Error saving custom category' });
+  }
+};
+
+// =========================================================
+// HOMEPAGE CIRCULAR SHOWCASE PROMOTIONS & DYNAMIC PROMO CODES
+// =========================================================
+
+// GET /api/admin/public-promotions (Public storefront slides & timer)
+exports.getPublicPromotions = (req, res) => {
+  try {
+    const data = readPromotionsData();
+    const activeSlides = (data.slides || [])
+      .filter(isPromotionCurrentlyValid)
+      .sort((a, b) => (Number(a.order) || 999) - (Number(b.order) || 999));
+    res.json({
+      success: true,
+      autoSlideSeconds: data.autoSlideSeconds || 12,
+      slides: activeSlides
+    });
+  } catch (error) {
+    console.error('Error loading public promotions:', error);
+    res.status(500).json({ success: false, message: 'Failed to load promotions' });
+  }
+};
+
+// POST /api/admin/promotions/validate
+exports.validatePromoCode = (req, res) => {
+  try {
+    const { code, scope } = req.body || {};
+    const valid = validatePromoCodeForScope(code, scope || 'shop');
+    if (!valid) {
+      return res.status(404).json({ success: false, message: 'Invalid or expired promo code for this service.' });
+    }
+    res.json({ success: true, promo: valid });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Promo code check failed.' });
+  }
+};
+
+// GET /api/admin/promotions (All slides for Admin management)
+exports.getPromotions = (req, res) => {
+  try {
+    const data = readPromotionsData();
+    res.json({ success: true, autoSlideSeconds: data.autoSlideSeconds || 12, slides: data.slides || [] });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error loading promotions' });
+  }
+};
+
+// POST /api/admin/promotions
+exports.addPromotion = (req, res) => {
+  try {
+    const body = req.body || {};
+    const title = String(body.title || '').trim();
+    if (!title) return res.status(400).json({ success: false, message: 'Slide title is required' });
+
+    const data = readPromotionsData();
+    const slides = data.slides || [];
+    const highlightsRaw = Array.isArray(body.resultsHighlights)
+      ? body.resultsHighlights
+      : String(body.resultsHighlights || '').split('\n');
+
+    const newSlide = {
+      id: body.id || ('promo-' + Date.now()),
+      badge: String(body.badge || 'Special Offer').trim(),
+      category: String(body.category || 'festival').trim(),
+      title,
+      subtitle: String(body.subtitle || '').trim(),
+      resultsHighlights: highlightsRaw.map(s => String(s || '').trim()).filter(Boolean),
+      promoCode: String(body.promoCode || '').trim().toUpperCase(),
+      discountPercent: Math.min(80, Math.max(0, Math.round(Number(body.discountPercent) || 0))),
+      discountTarget: String(body.discountTarget || 'shop').trim(),
+      validUntil: String(body.validUntil || '').trim(),
+      ctaText: String(body.ctaText || 'Explore Offer').trim(),
+      targetType: String(body.targetType || 'shop').trim(),
+      targetValue: String(body.targetValue || '').trim(),
+      imageUrl: String(body.imageUrl || 'assets/vednidan-logo-transparent.png').trim(),
+      accentColor: String(body.accentColor || '#16a34a').trim(),
+      isActive: body.isActive !== false,
+      order: Number(body.order) || (slides.length + 1),
+      createdAt: new Date().toISOString()
+    };
+
+    slides.push(newSlide);
+    if (body.autoSlideSeconds) {
+      data.autoSlideSeconds = Math.min(30, Math.max(5, Math.round(Number(body.autoSlideSeconds) || 12)));
+    }
+    data.slides = slides;
+    writePromotionsData(data);
+    res.status(201).json({ success: true, slide: newSlide, autoSlideSeconds: data.autoSlideSeconds });
+  } catch (error) {
+    console.error('Add promotion error:', error);
+    res.status(500).json({ success: false, message: 'Failed to save promotion slide' });
+  }
+};
+
+// PUT /api/admin/promotions/:id
+exports.updatePromotion = (req, res) => {
+  try {
+    const targetId = String(req.params.id || '').trim();
+    const body = req.body || {};
+    const data = readPromotionsData();
+
+    // Special endpoint case to update carousel autoSlideSeconds globally
+    if (targetId === 'config' && body.autoSlideSeconds !== undefined) {
+      data.autoSlideSeconds = Math.min(30, Math.max(5, Math.round(Number(body.autoSlideSeconds) || 12)));
+      writePromotionsData(data);
+      return res.json({ success: true, autoSlideSeconds: data.autoSlideSeconds });
+    }
+
+    const idx = (data.slides || []).findIndex(s => String(s.id) === targetId);
+    if (idx === -1) return res.status(404).json({ success: false, message: 'Promotion slide not found' });
+
+    const existing = data.slides[idx];
+    const highlightsRaw = body.resultsHighlights !== undefined
+      ? (Array.isArray(body.resultsHighlights) ? body.resultsHighlights : String(body.resultsHighlights || '').split('\n'))
+      : existing.resultsHighlights;
+
+    data.slides[idx] = {
+      ...existing,
+      badge: body.badge !== undefined ? String(body.badge).trim() : existing.badge,
+      category: body.category !== undefined ? String(body.category).trim() : existing.category,
+      title: body.title !== undefined ? String(body.title).trim() : existing.title,
+      subtitle: body.subtitle !== undefined ? String(body.subtitle).trim() : existing.subtitle,
+      resultsHighlights: (highlightsRaw || []).map(s => String(s || '').trim()).filter(Boolean),
+      promoCode: body.promoCode !== undefined ? String(body.promoCode).trim().toUpperCase() : existing.promoCode,
+      discountPercent: body.discountPercent !== undefined ? Math.min(80, Math.max(0, Math.round(Number(body.discountPercent) || 0))) : existing.discountPercent,
+      discountTarget: body.discountTarget !== undefined ? String(body.discountTarget).trim() : existing.discountTarget,
+      validUntil: body.validUntil !== undefined ? String(body.validUntil).trim() : existing.validUntil,
+      ctaText: body.ctaText !== undefined ? String(body.ctaText).trim() : existing.ctaText,
+      targetType: body.targetType !== undefined ? String(body.targetType).trim() : existing.targetType,
+      targetValue: body.targetValue !== undefined ? String(body.targetValue).trim() : existing.targetValue,
+      imageUrl: body.imageUrl !== undefined ? String(body.imageUrl).trim() : existing.imageUrl,
+      accentColor: body.accentColor !== undefined ? String(body.accentColor).trim() : existing.accentColor,
+      isActive: body.isActive !== undefined ? Boolean(body.isActive) : existing.isActive,
+      order: body.order !== undefined ? Number(body.order) : existing.order
+    };
+
+    if (body.autoSlideSeconds !== undefined) {
+      data.autoSlideSeconds = Math.min(30, Math.max(5, Math.round(Number(body.autoSlideSeconds) || 12)));
+    }
+
+    writePromotionsData(data);
+    res.json({ success: true, slide: data.slides[idx], autoSlideSeconds: data.autoSlideSeconds });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to update promotion slide' });
+  }
+};
+
+// DELETE /api/admin/promotions/:id
+exports.deletePromotion = (req, res) => {
+  try {
+    const targetId = String(req.params.id || '').trim();
+    const data = readPromotionsData();
+    const before = (data.slides || []).length;
+    data.slides = (data.slides || []).filter(s => String(s.id) !== targetId);
+    if (data.slides.length === before) {
+      return res.status(404).json({ success: false, message: 'Promotion slide not found' });
+    }
+    writePromotionsData(data);
+    res.json({ success: true, message: 'Promotion slide removed' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to delete promotion slide' });
+  }
+};
+
+// GET /api/admin/whatsapp-logs
+exports.getWhatsappLogs = (req, res) => {
+  try {
+    res.json({ success: true, logs: readWhatsappLogs() });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to retrieve WhatsApp notification logs' });
   }
 };

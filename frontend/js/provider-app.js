@@ -9,7 +9,7 @@ const ProviderApp = {
   provider: null, // Logged in practitioner profile
   bookings: [], // Assigned bookings list
   activeBooking: null, // Selected active booking details
-  jitsiApi: null, // Jitsi Meet API reference instance
+  prescribedMedicines: [], // Multi-medicine prescription list
   sessionInterval: null, // Timer interval for therapy session
   sessionSeconds: 0, // Elapsed seconds
   selectedRating: 5, // Therapist feedback score rating
@@ -131,7 +131,7 @@ const ProviderApp = {
     const endCallBtn = document.getElementById('btn-end-consultation');
     if (endCallBtn) {
       endCallBtn.addEventListener('click', () => {
-        this.disconnectJitsiRoom();
+        this.closeDoctorWorkspace();
       });
     }
 
@@ -143,10 +143,20 @@ const ProviderApp = {
       });
     }
 
-    // --- Therapist Workspace Ride-Share Action Listeners ---
+    // --- Therapist Workspace Lifecycle Action Listeners ---
+    const acceptBookingBtn = document.getElementById('btn-accept-booking');
+    if (acceptBookingBtn) {
+      acceptBookingBtn.addEventListener('click', () => this.updateTherapistSessionStatus('Accepted'));
+    }
+
     const startJourneyBtn = document.getElementById('btn-start-journey');
     if (startJourneyBtn) {
-      startJourneyBtn.addEventListener('click', () => this.updateTherapistSessionStatus('En Route'));
+      startJourneyBtn.addEventListener('click', () => this.departWithLiveLocation());
+    }
+
+    const pingLocBtn = document.getElementById('btn-ping-location');
+    if (pingLocBtn) {
+      pingLocBtn.addEventListener('click', () => this.pingLiveLocation());
     }
 
     const markArrivedBtn = document.getElementById('btn-mark-arrived');
@@ -171,7 +181,7 @@ const ProviderApp = {
       startTreatmentBtn.addEventListener('click', () => {
         startTreatmentBtn.style.display = 'none';
         document.getElementById('btn-complete-treatment').style.display = 'inline-block';
-        this.startSessionTimer();
+        this.startSessionTimer(this.activeBooking?.startedAt);
       });
     }
 
@@ -321,29 +331,42 @@ const ProviderApp = {
   },
 
   selectDoctorBooking(id) {
-    const booking = this.bookings.find(b => b.id === id);
+    const booking = this.bookings.find(b => Number(b.id) === Number(id));
     if (!booking) return;
 
     this.activeBooking = booking;
-    this.renderDoctorBookings(); // update active UI highlights
+    this.renderDoctorBookings();
 
     document.getElementById('consultation-empty-state').style.display = 'none';
     document.getElementById('consultation-active-state').style.display = 'block';
 
     document.getElementById('active-call-patient-name').textContent = `Patient: ${booking.patientName}`;
-    
-    // Clear Jitsi room & prescription forms
-    document.getElementById('jitsi-iframe-container').innerHTML = '';
-    document.getElementById('presc-diagnosis').value = '';
-    document.getElementById('presc-dosage').value = '';
-    document.getElementById('presc-product-select').value = '';
+    const metaEl = document.getElementById('active-call-patient-meta');
+    if (metaEl) {
+      metaEl.textContent = `${booking.date} at ${booking.timeSlot}${booking.patientPhone ? ' | Ph: ' + booking.patientPhone : ''} | Symptom: ${booking.symptom || 'General'}`;
+    }
 
-    // If session is already active or in-call, reload room
-    this.connectJitsiRoom(booking);
+    // Populate Google Meet link input & status
+    const meetInput = document.getElementById('doctor-meet-link-input');
+    if (meetInput) meetInput.value = booking.meetLink || '';
+    this.renderGoogleMeetStatus(booking);
+
+    // Reset & restore multi-medicine prescription builder
+    document.getElementById('presc-diagnosis').value = booking.diagnosis || '';
+    document.getElementById('presc-dosage').value = booking.dosage || '';
+    document.getElementById('presc-therapies-input').value = Array.isArray(booking.prescribedTherapies) ? booking.prescribedTherapies.join(', ') : '';
+    document.getElementById('presc-product-select').value = '';
+    const customMed = document.getElementById('presc-med-custom');
+    if (customMed) customMed.value = '';
+
+    this.prescribedMedicines = Array.isArray(booking.prescribedMedicines)
+      ? booking.prescribedMedicines.map(m => ({ ...m }))
+      : [];
+    this.renderPrescribedMedicinesList();
   },
 
   selectTherapistBooking(id) {
-    const booking = this.bookings.find(b => b.id === id);
+    const booking = this.bookings.find(b => Number(b.id) === Number(id));
     if (!booking) return;
 
     this.activeBooking = booking;
@@ -353,181 +376,226 @@ const ProviderApp = {
     document.getElementById('dispatch-active-state').style.display = 'block';
 
     document.getElementById('dispatch-patient-name').textContent = booking.patientName;
-    document.getElementById('dispatch-therapy-type-label').textContent = `Therapy: ${booking.therapyType}`;
+    document.getElementById('dispatch-therapy-type-label').textContent = `Therapy: ${booking.therapyType} | Slot: ${booking.date} at ${booking.timeSlot}`;
     document.getElementById('dispatch-address-text').textContent = booking.address || 'Address details missing.';
+    const phoneDisp = document.getElementById('dispatch-patient-phone-display');
+    if (phoneDisp) phoneDisp.textContent = booking.patientPhone || booking.patientEmail || 'See Patient Email';
 
-    // NOTE: OTP is NOT shown to the therapist for security.
-    // The patient sees the OTP on their booking/tracking page and shares it verbally at arrival.
-
-    this.updateDispatcherWorkflowUI(booking.status);
+    this.updateDispatcherWorkflowUI(booking.status || 'Confirmed');
   },
 
-  // --- JITSI MEET VIDEO CONSULTATION ENGINE ---
-  connectJitsiRoom(booking) {
-    const container = document.getElementById('jitsi-iframe-container');
-    container.innerHTML = ''; // Reset frame
-
-    // Pre-emptively send status update to database
-    if (booking.status !== 'In-Call') {
-      this.updateDoctorSessionStatus('In-Call');
-    }
-
-    const roomName = `VedNidan_Consultation_${booking.id}`;
-    const directMeetLink = `https://meet.jit.si/${roomName}`;
-
-    // Add Direct Video Call Controls Bar above Jitsi frame
-    const controlsBar = document.createElement('div');
-    controlsBar.style.cssText = `
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: #111a16;
-      border: 1px solid rgba(207,168,92,0.3);
-      border-radius: 8px;
-      padding: 8px 14px;
-      margin-bottom: 10px;
-      font-size: 13px;
-    `;
-    controlsBar.innerHTML = `
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="display:inline-block; width:10px; height:10px; background:#22c55e; border-radius:50%; animation: pulse-gold 2s infinite;"></span>
-        <strong style="color: #4ade80;">HD Audio &amp; Video Connected</strong>
-        <span style="color: var(--text-muted);">| Room: #${booking.id}</span>
-      </div>
-      <div style="display: flex; gap: 10px;">
-        <a href="${directMeetLink}" target="_blank" class="btn-primary" style="padding: 4px 12px; font-size: 12px; border-radius: 4px; text-decoration: none; display: flex; align-items: center; gap: 4px;">
-          <i class="ri-external-link-line"></i> Open in Full Window
-        </a>
-      </div>
-    `;
-    container.appendChild(controlsBar);
-
-    const frameHolder = document.createElement('div');
-    frameHolder.style.cssText = 'width: 100%; height: 480px; border-radius: 8px; overflow: hidden; background: #000;';
-    container.appendChild(frameHolder);
-    
-    // Initialize Jitsi Meet Iframe Call
-    try {
-      const domain = 'meet.jit.si';
-      const options = {
-        roomName: roomName,
-        width: '100%',
-        height: '100%',
-        parentNode: frameHolder,
-        userInfo: {
-          displayName: this.provider.name
-        },
-        configOverwrite: {
-          startWithAudioMuted: false,
-          startWithVideoMuted: false,
-          enableWelcomePage: false,
-          prejoinPageEnabled: false,
-          disableDeepLinking: true,
-          resolution: 720,
-          constraints: {
-            video: {
-              height: { ideal: 720, max: 1080, min: 360 }
-            }
-          }
-        },
-        interfaceConfigOverwrite: {
-          TOOLBAR_BUTTONS: [
-            'microphone', 'camera', 'closedcaptions', 'desktop', 
-            'fullscreen', 'fodeviceselection', 'hangup', 'profile', 
-            'chat', 'settings', 'raisehand', 'videoquality', 'tileview'
-          ]
-        }
-      };
-      
-      this.jitsiApi = new JitsiMeetExternalAPI(domain, options);
-
-      // Handle hangup trigger
-      this.jitsiApi.addEventListener('readyToClose', () => {
-        this.disconnectJitsiRoom();
-      });
-
-    } catch (e) {
-      console.error('Error opening Jitsi Meet Room:', e);
-      frameHolder.innerHTML = `
-        <div style="padding:40px; text-align:center; color: var(--danger); font-weight:700;">
-          <i class="ri-alert-line" style="font-size:32px;"></i>
-          <p>Failed to embed secure Video API. Please direct copy Jitsi Link below:</p>
-          <a href="${directMeetLink}" target="_blank" class="btn-primary" style="display:inline-block; margin-top:10px;">Open in Jitsi Window</a>
-        </div>
-      `;
-    }
+  // --- GOOGLE MEET VIDEO CONSULTATION ENGINE ---
+  openNewGoogleMeet() {
+    window.open('https://meet.google.com/new', '_blank', 'noopener');
+    this.showToast('Google Meet opened! Copy the meeting link and paste it below to notify the patient.', 'info');
   },
 
-  disconnectJitsiRoom() {
-    if (this.jitsiApi) {
-      this.jitsiApi.dispose();
-      this.jitsiApi = null;
-    }
-    document.getElementById('jitsi-iframe-container').innerHTML = `
-      <div style="padding:60px 20px; text-align:center; color: var(--text-muted); font-size:14px;">
-        <i class="ri-phone-dismiss-line" style="font-size:48px; color: var(--danger); margin-bottom:12px;"></i>
-        <h4>Call Terminated</h4>
-        <p>Please enter the patient's diagnostic notes below to close out the booking ticket.</p>
-      </div>
-    `;
-    this.updateDoctorSessionStatus('Scheduled');
+  renderGoogleMeetStatus(booking, waNotification = null) {
+    const row = document.getElementById('doctor-meet-status-row');
+    if (!row) return;
+    const link = booking?.meetLink || '';
+    const waUrl = waNotification?.waUrl || booking?.whatsappNotifications?.meetJoinWaUrl || '';
+    row.innerHTML = link
+      ? `<span style="color:#4ade80;font-weight:700;"><i class="ri-checkbox-circle-fill"></i> Active Link:</span>
+         <a href="${link}" target="_blank" style="color:#93c5fd;text-decoration:underline;word-break:break-all;">${link}</a>
+         ${waUrl ? `<a href="${waUrl}" target="_blank" style="background:#16a34a;color:#fff;padding:5px 10px;border-radius:6px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:4px;"><i class="ri-whatsapp-line"></i> Send Meet Link on WhatsApp</a>` : ''}`
+      : `<span style="color:#94a3b8;">No Google Meet link saved yet. Click "Create / Open Google Meet", paste the URL above, and click Save &amp; Start Call.</span>`;
   },
 
-  async updateDoctorSessionStatus(status) {
+  async startGoogleMeetSession() {
     if (!this.activeBooking) return;
+    const rawLink = (document.getElementById('doctor-meet-link-input')?.value || '').trim();
+    if (!rawLink || !/meet\.google\.com|https?:\/\//i.test(rawLink)) {
+      this.showToast('Please paste a valid Google Meet link (e.g. https://meet.google.com/xxx-yyyy-zzz).', 'warning');
+      return;
+    }
+    const meetLink = /^https?:\/\//i.test(rawLink) ? rawLink : `https://${rawLink}`;
 
     try {
       const response = await fetch(`${window.API_BASE || '/api'}/provider/doctor/booking/${this.activeBooking.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status: 'In-Call', meetLink })
       });
-
-      if (!response.ok) throw new Error('Status save failed');
       const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Could not start Google Meet');
 
-      // Update active booking locally
-      this.activeBooking.status = status;
-      this.loadBookings(); // refresh sidebar list
-
+      this.activeBooking = data.booking || { ...this.activeBooking, status: 'In-Call', meetLink };
+      this.renderGoogleMeetStatus(this.activeBooking, data.whatsappNotification);
+      this.loadBookings();
+      this.showToast('Google Meet link saved & patient alert triggered!', 'success');
     } catch (e) {
       console.error(e);
-      this.showToast('Could not sync call session status with server.', 'error');
+      this.showToast(e.message || 'Could not save Google Meet link.', 'error');
+    }
+  },
+
+  closeDoctorWorkspace() {
+    this.activeBooking = null;
+    document.getElementById('consultation-active-state').style.display = 'none';
+    document.getElementById('consultation-empty-state').style.display = 'flex';
+  },
+
+  // --- MULTI-MEDICINE PRESCRIPTION BUILDER ---
+  onCatalogMedicineSelect(sel) {
+    if (!sel || !sel.value) return;
+    const selectedText = sel.options[sel.selectedIndex]?.text || '';
+    const cleanName = selectedText.replace(/\s*\(₹[\d.]+\)\s*$/, '').trim();
+    const customInput = document.getElementById('presc-med-custom');
+    if (customInput) customInput.value = cleanName;
+  },
+
+  addPrescribedMedicine() {
+    const sel = document.getElementById('presc-product-select');
+    const customInp = document.getElementById('presc-med-custom');
+    const dosageInp = document.getElementById('presc-med-dosage');
+    const durationInp = document.getElementById('presc-med-duration');
+
+    let name = (customInp?.value || '').trim();
+    const selectedOpt = sel && sel.value ? sel.options[sel.selectedIndex]?.text : '';
+    if (!name && selectedOpt) {
+      name = selectedOpt.replace(/\s*\(₹[\d.]+\)\s*$/, '').trim();
+    }
+    if (!name) {
+      this.showToast('Please select a catalog medicine or type a medicine name first.', 'warning');
+      return;
+    }
+
+    this.prescribedMedicines.push({
+      id: sel?.value || '',
+      name,
+      dosage: (dosageInp?.value || '').trim() || 'As directed by physician',
+      duration: (durationInp?.value || '').trim() || '21 days'
+    });
+
+    if (sel) sel.value = '';
+    if (customInp) customInp.value = '';
+    if (dosageInp) dosageInp.value = '';
+    if (durationInp) durationInp.value = '';
+    this.renderPrescribedMedicinesList();
+  },
+
+  removePrescribedMedicine(index) {
+    this.prescribedMedicines.splice(index, 1);
+    this.renderPrescribedMedicinesList();
+  },
+
+  renderPrescribedMedicinesList() {
+    const box = document.getElementById('presc-added-medicines-list');
+    if (!box) return;
+    if (!this.prescribedMedicines.length) {
+      box.innerHTML = `<div style="font-size:12px;color:var(--text-muted);">No medicines added yet. Use "+ Add Medicine" above to add multiple items.</div>`;
+      return;
+    }
+    box.innerHTML = this.prescribedMedicines.map((m, idx) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);padding:8px 12px;border-radius:8px;font-size:12.5px;">
+        <div>
+          <strong style="color:#4ade80;">${idx + 1}. ${m.name}</strong>
+          <span style="color:#cbd5e1;"> &mdash; ${m.dosage}${m.duration ? ' (' + m.duration + ')' : ''}</span>
+        </div>
+        <button type="button" onclick="ProviderApp.removePrescribedMedicine(${idx})" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:16px;" title="Remove">
+          <i class="ri-delete-bin-line"></i>
+        </button>
+      </div>
+    `).join('');
+  },
+
+  addTherapySuggestion(therapyName) {
+    const inp = document.getElementById('presc-therapies-input');
+    if (!inp) return;
+    const existing = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+    if (!existing.some(e => e.toLowerCase() === therapyName.toLowerCase())) {
+      existing.push(therapyName);
+      inp.value = existing.join(', ');
+    }
+  },
+
+  buildCurrentPrescriptionPayload() {
+    const diagnosis = document.getElementById('presc-diagnosis').value.trim();
+    const dosage = document.getElementById('presc-dosage').value.trim();
+    const therapiesRaw = document.getElementById('presc-therapies-input')?.value || '';
+    const prescribedTherapies = therapiesRaw.split(',').map(s => s.trim()).filter(Boolean);
+
+    // If user typed something in custom/select medicine without clicking Add Medicine, auto-include it
+    const pendingName = (document.getElementById('presc-med-custom')?.value || '').trim();
+    const meds = [...this.prescribedMedicines];
+    if (pendingName) {
+      meds.push({
+        id: document.getElementById('presc-product-select')?.value || '',
+        name: pendingName,
+        dosage: (document.getElementById('presc-med-dosage')?.value || '').trim() || 'As directed',
+        duration: (document.getElementById('presc-med-duration')?.value || '').trim() || '21 days'
+      });
+    }
+
+    const regLabel = this.provider?.registrationNumber || this.provider?.platformCertId || '';
+    const medsText = meds.map((m, i) => `${i + 1}. ${m.name} - ${m.dosage} (${m.duration})`).join('\n');
+
+    let fullPrescription = regLabel
+      ? `Prescribed By: ${this.provider.name} (Reg./Cert. ID: ${regLabel})\n`
+      : `Prescribed By: ${this.provider?.name || 'Ayurvedic Physician'}\n`;
+    if (diagnosis) fullPrescription += `Diagnosis: ${diagnosis}\n`;
+    if (medsText) fullPrescription += `Prescribed Medicines:\n${medsText}\n`;
+    if (prescribedTherapies.length > 0) fullPrescription += `Recommended Therapies: ${prescribedTherapies.join(', ')}\n`;
+    if (dosage) fullPrescription += `Instructions: ${dosage}`;
+
+    return {
+      diagnosis,
+      dosage,
+      prescribedMedicines: meds,
+      prescribedTherapies,
+      prescription: fullPrescription.trim()
+    };
+  },
+
+  previewPrescriptionPdf() {
+    if (!this.activeBooking) return;
+    const payload = this.buildCurrentPrescriptionPayload();
+    if (!payload.diagnosis && payload.prescribedMedicines.length === 0) {
+      this.showToast('Enter diagnosis or add at least one medicine to preview PDF.', 'warning');
+      return;
+    }
+    if (typeof VedNidanRxPdf !== 'undefined') {
+      VedNidanRxPdf.download({
+        ...this.activeBooking,
+        doctorName: this.provider?.name || this.activeBooking.doctorName,
+        doctorRegNo: this.provider?.registrationNumber || this.provider?.platformCertId || this.activeBooking.doctorRegNo,
+        ...payload
+      });
     }
   },
 
   async submitPrescription() {
     if (!this.activeBooking) return;
-
-    const diagnosis = document.getElementById('presc-diagnosis').value.trim();
-    const dosage = document.getElementById('presc-dosage').value.trim();
-    const prodSelect = document.getElementById('presc-product-select');
-    const prodName = prodSelect.options[prodSelect.selectedIndex].text;
-
-    const regLabel = this.provider?.registrationNumber || this.provider?.platformCertId || '';
-    let fullPrescription = regLabel
-      ? `**Prescribed By:** ${this.provider.name} (Reg./Cert. ID: ${regLabel})\n**Diagnosis:** ${diagnosis}\n`
-      : `**Diagnosis:** ${diagnosis}\n`;
-    if (prodSelect.value) {
-      fullPrescription += `**Recommended Herb:** ${prodName}\n`;
-    }
-    if (dosage) {
-      fullPrescription += `**Instructions:** ${dosage}`;
+    const payload = this.buildCurrentPrescriptionPayload();
+    if (!payload.diagnosis) {
+      this.showToast('Please enter the Diagnosis / Dosha assessment.', 'warning');
+      return;
     }
 
     try {
       const response = await fetch(`${window.API_BASE || '/api'}/provider/doctor/booking/${this.activeBooking.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           status: 'Completed',
-          prescription: fullPrescription
+          meetLink: (document.getElementById('doctor-meet-link-input')?.value || '').trim() || this.activeBooking.meetLink || '',
+          ...payload
         })
       });
 
-      if (!response.ok) throw new Error('Prescription upload failed');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Prescription upload failed');
 
-      this.showToast('Diagnostic invoice and prescription saved successfully!', 'success');
+      this.showToast('Multi-medicine prescription saved & official VedNidan Rx PDF is now available to patient!', 'success');
+      if (data.whatsappNotification?.waUrl) {
+        const statusRow = document.getElementById('doctor-meet-status-row');
+        if (statusRow) {
+          window.open(data.whatsappNotification.waUrl, '_blank', 'noopener');
+        }
+      }
+
+      this.prescribedMedicines = [];
       this.activeBooking = null;
       document.getElementById('consultation-active-state').style.display = 'none';
       document.getElementById('consultation-empty-state').style.display = 'flex';
@@ -539,76 +607,94 @@ const ProviderApp = {
     }
   },
 
-  // --- THERAPIST DISPATCH TIMELINE WORKFLOW (RAPIDO STYLE) ---
+  // --- THERAPIST DISPATCH TIMELINE WORKFLOW ---
+  captureBrowserGpsLocation() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) {
+        resolve({ lat: null, lng: null, label: 'Therapist departed from clinic' });
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(6));
+          const lng = Number(pos.coords.longitude.toFixed(6));
+          resolve({
+            lat,
+            lng,
+            mapsUrl: `https://maps.google.com/?q=${lat},${lng}`,
+            label: `Live GPS (${lat}, ${lng})`
+          });
+        },
+        () => resolve({ lat: null, lng: null, label: 'Therapist departed (GPS unavailable on device)' }),
+        { enableHighAccuracy: true, timeout: 4000, maximumAge: 10000 }
+      );
+    });
+  },
+
+  async departWithLiveLocation() {
+    if (!this.activeBooking) return;
+    this.showToast('Capturing departure location & alerting patient...', 'info');
+    const liveLocation = await this.captureBrowserGpsLocation();
+    await this.updateTherapistSessionStatus('En Route', null, null, null, liveLocation);
+  },
+
+  async pingLiveLocation() {
+    if (!this.activeBooking) return;
+    const liveLocation = await this.captureBrowserGpsLocation();
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/provider/therapist/booking/${this.activeBooking.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locationOnly: true, liveLocation })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.activeBooking = data.booking || this.activeBooking;
+        this.showToast(liveLocation.mapsUrl ? 'Live GPS location updated for patient & admin!' : 'Location ping recorded.', 'success');
+      }
+    } catch {
+      this.showToast('Could not update GPS location.', 'error');
+    }
+  },
+
   updateDispatcherWorkflowUI(status) {
     const routeLine = document.getElementById('route-progress-line');
     const marker = document.getElementById('dispatcher-marker');
     const etaText = document.getElementById('dispatch-eta-text');
 
-    // Controls step display panels
     const stepStart = document.getElementById('control-step-start');
+    const stepDepart = document.getElementById('control-step-depart');
     const stepArrived = document.getElementById('control-step-arrived');
     const stepOtp = document.getElementById('control-step-otp');
     const stepActive = document.getElementById('control-step-active');
     const stepFeedback = document.getElementById('control-step-feedback');
 
-    // Hide all step controls first
-    stepStart.style.display = 'none';
-    stepArrived.style.display = 'none';
-    stepOtp.style.display = 'none';
-    stepActive.style.display = 'none';
-    stepFeedback.style.display = 'none';
+    [stepStart, stepDepart, stepArrived, stepOtp, stepActive, stepFeedback].forEach(el => {
+      if (el) el.style.display = 'none';
+    });
 
-    // Status Badge UI
     const badge = document.getElementById('dispatch-status-badge');
     badge.className = `status-indicator-badge ${status.toLowerCase().replace(' ', '')}`;
     badge.textContent = status;
 
     const lockedAddressEl = document.getElementById('dispatch-address-locked');
     const addressTextEl = document.getElementById('dispatch-address-text');
+    const waRow = document.getElementById('dispatch-live-wa-row');
 
-    if (status === 'Pending') {
-      stepStart.style.display = 'block';
-      routeLine.style.strokeDashoffset = '400'; // 0% progress
+    if (status === 'Pending' || status === 'Confirmed') {
+      if (stepStart) stepStart.style.display = 'block';
+      routeLine.style.strokeDashoffset = '400';
       marker.setAttribute('transform', 'translate(30, 90)');
-      etaText.textContent = 'Awaiting Confirmation | ETA: 15 mins';
+      etaText.textContent = 'New Booking Request — Accept to unlock patient address';
 
-      // Address is locked until accepted
       if (lockedAddressEl) lockedAddressEl.style.display = 'block';
       if (addressTextEl) addressTextEl.style.display = 'none';
-    } 
-    else if (status === 'En Route') {
-      stepArrived.style.display = 'block';
-      routeLine.style.strokeDashoffset = '200'; // 50% progress
-      marker.setAttribute('transform', 'translate(190, 90)');
-      etaText.textContent = 'En Route: Navigating to Patient home... | ETA: 6 mins';
-
-      // Unlock and display address
-      if (lockedAddressEl) lockedAddressEl.style.display = 'none';
-      if (addressTextEl) {
-        addressTextEl.style.display = 'block';
-        addressTextEl.textContent = this.activeBooking.address || 'Address on file';
-      }
-      this.showToast('Booking Accepted! Patient home address unlocked.', 'success');
-    } 
-    else if (status === 'Arrived') {
-      stepOtp.style.display = 'block';
-      routeLine.style.strokeDashoffset = '0'; // 100% progress
-      marker.setAttribute('transform', 'translate(340, 90)');
-      etaText.textContent = 'Arrived at Destination!';
-
-      if (lockedAddressEl) lockedAddressEl.style.display = 'none';
-      if (addressTextEl) {
-        addressTextEl.style.display = 'block';
-        addressTextEl.textContent = this.activeBooking.address || 'Address on file';
-      }
-      this.showToast('You have arrived! Collect the 4-digit OTP from the patient.');
-    } 
-    else if (status === 'In Progress') {
-      stepActive.style.display = 'block';
-      routeLine.style.strokeDashoffset = '0';
-      marker.setAttribute('transform', 'translate(340, 90)');
-      etaText.textContent = 'Therapy Session in Progress...';
+    }
+    else if (status === 'Accepted') {
+      if (stepDepart) stepDepart.style.display = 'block';
+      routeLine.style.strokeDashoffset = '320';
+      marker.setAttribute('transform', 'translate(90, 90)');
+      etaText.textContent = 'Booking Accepted! Click Leave for Location when departing.';
 
       if (lockedAddressEl) lockedAddressEl.style.display = 'none';
       if (addressTextEl) {
@@ -616,9 +702,59 @@ const ProviderApp = {
         addressTextEl.textContent = this.activeBooking.address || 'Address on file';
       }
     }
+    else if (status === 'En Route') {
+      if (stepArrived) stepArrived.style.display = 'block';
+      routeLine.style.strokeDashoffset = '180';
+      marker.setAttribute('transform', 'translate(210, 90)');
+      etaText.textContent = 'En Route: Live location active | Travelling to patient home';
+
+      if (lockedAddressEl) lockedAddressEl.style.display = 'none';
+      if (addressTextEl) {
+        addressTextEl.style.display = 'block';
+        addressTextEl.textContent = this.activeBooking.address || 'Address on file';
+      }
+      if (waRow) {
+        const waUrl = this.activeBooking?.whatsappNotifications?.latestPatientWaUrl || '';
+        const mapsDest = this.activeBooking?.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(this.activeBooking.address)}` : '';
+        waRow.innerHTML =
+          (mapsDest ? `<a href="${mapsDest}" target="_blank" style="background:#0f172a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;"><i class="ri-map-pin-line"></i> Open Patient Address in Maps</a>` : '') +
+          (waUrl ? `<a href="${waUrl}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;"><i class="ri-whatsapp-line"></i> Send Live Link on WhatsApp</a>` : '');
+      }
+    } 
+    else if (status === 'Arrived') {
+      if (stepOtp) stepOtp.style.display = 'block';
+      routeLine.style.strokeDashoffset = '0';
+      marker.setAttribute('transform', 'translate(340, 90)');
+      etaText.textContent = 'Arrived at Patient Location! Enter 4-digit OTP to start timer.';
+
+      if (lockedAddressEl) lockedAddressEl.style.display = 'none';
+      if (addressTextEl) {
+        addressTextEl.style.display = 'block';
+        addressTextEl.textContent = this.activeBooking.address || 'Address on file';
+      }
+    } 
+    else if (status === 'In Progress') {
+      if (stepActive) stepActive.style.display = 'block';
+      routeLine.style.strokeDashoffset = '0';
+      marker.setAttribute('transform', 'translate(340, 90)');
+      etaText.textContent = 'Therapy Session In Progress — Timer Running';
+
+      if (lockedAddressEl) lockedAddressEl.style.display = 'none';
+      if (addressTextEl) {
+        addressTextEl.style.display = 'block';
+        addressTextEl.textContent = this.activeBooking.address || 'Address on file';
+      }
+
+      // Automatically start/resume live timer from server startedAt
+      const startBtn = document.getElementById('btn-start-treatment');
+      const completeBtn = document.getElementById('btn-complete-treatment');
+      if (startBtn) startBtn.style.display = 'none';
+      if (completeBtn) completeBtn.style.display = 'inline-block';
+      this.startSessionTimer(this.activeBooking?.startedAt);
+    }
   },
 
-  async updateTherapistSessionStatus(status, otpCode = null, feedback = null, rating = null) {
+  async updateTherapistSessionStatus(status, otpCode = null, feedback = null, rating = null, liveLocation = null) {
     if (!this.activeBooking) return;
 
     try {
@@ -626,6 +762,7 @@ const ProviderApp = {
       if (otpCode) body.otpCode = otpCode;
       if (feedback) body.feedback = feedback;
       if (rating) body.rating = rating;
+      if (liveLocation) body.liveLocation = liveLocation;
 
       const response = await fetch(`${window.API_BASE || '/api'}/provider/therapist/booking/${this.activeBooking.id}`, {
         method: 'PUT',
@@ -636,23 +773,30 @@ const ProviderApp = {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Status sync failure');
 
-      this.activeBooking.status = status;
+      this.activeBooking = data.booking || { ...this.activeBooking, status };
       this.loadBookings();
 
       if (status === 'Completed') {
-        this.showToast('Therapy visit completed! Session details synced to Admin.', 'success');
+        this.showToast('Therapy completed & submitted! Patient has been notified to rate their session.', 'success');
+        this.stopSessionTimer();
         this.activeBooking = null;
         document.getElementById('dispatch-active-state').style.display = 'none';
         document.getElementById('dispatch-empty-state').style.display = 'flex';
       } else {
         this.updateDispatcherWorkflowUI(status);
+        const labels = {
+          'Accepted': 'Booking accepted! Patient address unlocked & confirmation notified.',
+          'En Route': 'Departure recorded! Live tracking shared with patient.',
+          'Arrived': 'Arrival marked! Ask patient for their 4-digit OTP.',
+          'In Progress': 'OTP verified! Therapy timer started.'
+        };
+        this.showToast(labels[status] || `Status updated to ${status}`, 'success');
       }
 
     } catch (err) {
       console.error(err);
       this.showToast(err.message || 'Step update failed.', 'error');
       
-      // If OTP check fails, flag error text
       if (status === 'In Progress') {
         const errorLabel = document.getElementById('otp-error-msg');
         if (errorLabel) errorLabel.style.display = 'block';
@@ -660,17 +804,22 @@ const ProviderApp = {
     }
   },
 
-  startSessionTimer() {
-    this.sessionSeconds = 0;
+  startSessionTimer(startedAtIso = null) {
+    this.stopSessionTimer();
+    const startedMs = startedAtIso ? new Date(startedAtIso).getTime() : Date.now();
+    this.sessionSeconds = Number.isNaN(startedMs) ? 0 : Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
     const clock = document.getElementById('session-timer-clock');
-    
-    this.sessionInterval = setInterval(() => {
-      this.sessionSeconds++;
+    const renderClock = () => {
+      if (!clock) return;
       const hrs = String(Math.floor(this.sessionSeconds / 3600)).padStart(2, '0');
       const mins = String(Math.floor((this.sessionSeconds % 3600) / 60)).padStart(2, '0');
       const secs = String(this.sessionSeconds % 60).padStart(2, '0');
-      
       clock.textContent = `${hrs}:${mins}:${secs}`;
+    };
+    renderClock();
+    this.sessionInterval = setInterval(() => {
+      this.sessionSeconds++;
+      renderClock();
     }, 1000);
   },
 
@@ -799,7 +948,7 @@ const ProviderApp = {
     this.provider = null;
     this.bookings = [];
     this.activeBooking = null;
-    this.disconnectJitsiRoom();
+    this.prescribedMedicines = [];
     this.stopSessionTimer();
   }
 };

@@ -5,6 +5,8 @@ const TherapistBooking = {
   selectedDateString: null,
   selectedTimeSlot: null,
   selectedTherapies: [], // [{ name, price }]
+  appliedPromoCode: '',
+  discountPercent: 0,
 
   therapists: [
     { id: 201, name: "Vaidya Pradeep Sharma", specialty: "Panchakarma & Detox Specialist", fee: 799, rating: 4.9, experience: "25 yrs exp", therapies: ["Panchakarma", "Vamana", "Virechana", "Basti"], avatar: "/assets/doctor_avatar.png" },
@@ -352,11 +354,52 @@ const TherapistBooking = {
     const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
     const visitFee = this.getTherapistBaseFee(therapist);
     const therapyTotal = (this.selectedTherapies || []).reduce((sum, item) => sum + Number(item.price || 0), 0);
+    const grossFee = visitFee + therapyTotal;
+    const discountAmount = this.discountPercent > 0 ? Math.round((grossFee * this.discountPercent) / 100) : 0;
     return {
       visitFee,
       therapyTotal,
-      totalFee: visitFee + therapyTotal
+      grossFee,
+      discountAmount,
+      totalFee: Math.max(0, grossFee - discountAmount)
     };
+  },
+
+  async applyPromoCode(forcedCode = null) {
+    const inp = document.getElementById('therapy-promo-input');
+    const raw = forcedCode !== null ? forcedCode : (inp?.value || '');
+    const code = String(raw).trim().toUpperCase();
+    if (inp && forcedCode !== null) inp.value = code;
+
+    if (!code) {
+      this.appliedPromoCode = '';
+      this.discountPercent = 0;
+      this.updateFeeBreakdown();
+      this.updateBookingSummary();
+      return;
+    }
+
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/admin/promotions/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, scope: 'therapist' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.promo) {
+        this.appliedPromoCode = '';
+        this.discountPercent = 0;
+        if (typeof showToast === 'function') showToast(data.message || 'Invalid therapy promo code', 'warning');
+      } else {
+        this.appliedPromoCode = data.promo.promoCode;
+        this.discountPercent = Number(data.promo.discountPercent) || 0;
+        if (typeof showToast === 'function') showToast(`Promo ${this.appliedPromoCode} applied (${this.discountPercent}% OFF)!`, 'success');
+      }
+    } catch {
+      if (typeof showToast === 'function') showToast('Unable to verify promo code right now.', 'error');
+    }
+    this.updateFeeBreakdown();
+    this.updateBookingSummary();
   },
 
   updateFeeBreakdown() {
@@ -370,7 +413,7 @@ const TherapistBooking = {
       return;
     }
 
-    const { visitFee, therapyTotal, totalFee } = this.computeTotalBreakdown();
+    const { visitFee, therapyTotal, discountAmount, totalFee } = this.computeTotalBreakdown();
     if (box) {
       const therapyNamesText = this.selectedTherapies.length > 0
         ? this.selectedTherapies.map(t => `${this.escapeHtml(t.name)} (₹${t.price})`).join(' + ')
@@ -386,6 +429,11 @@ const TherapistBooking = {
           <span>Selected Therapies (${therapyNamesText}):</span>
           <strong>₹${therapyTotal}</strong>
         </div>
+        ${discountAmount > 0 ? `
+        <div class="therapy-breakdown-row" style="color:#16a34a;">
+          <span>Promo Discount (${this.escapeHtml(this.appliedPromoCode)}):</span>
+          <strong>-₹${discountAmount}</strong>
+        </div>` : ''}
         <div class="therapy-breakdown-row therapy-breakdown-total">
           <span>Total Payable Amount:</span>
           <span>₹${totalFee}</span>
@@ -394,7 +442,9 @@ const TherapistBooking = {
     }
 
     if (confirmBtn) {
-      confirmBtn.innerHTML = `<i class="ri-qr-code-line"></i> Pay ₹${totalFee} &amp; Confirm Session`;
+      confirmBtn.innerHTML = totalFee <= 0
+        ? `<i class="ri-calendar-check-line"></i> Confirm Free Therapy Session`
+        : `<i class="ri-qr-code-line"></i> Pay ₹${totalFee} &amp; Confirm Session`;
     }
   },
 
@@ -479,7 +529,7 @@ const TherapistBooking = {
     const therapist = this.therapists.find(t => t.id === this.selectedTherapistId);
     if (!therapist) return;
     const { visitFee, therapyTotal, totalFee } = this.computeTotalBreakdown();
-    const d = new Date(this.selectedDateString);
+    const d = new Date(this.selectedDateString + 'T12:00:00');
     const dateFormatted = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
     const therapyNames = this.selectedTherapies.map(t => `${this.escapeHtml(t.name)} (₹${t.price})`).join(', ');
 
@@ -515,6 +565,7 @@ const TherapistBooking = {
   submitBooking() {
     const patientName  = document.getElementById('therapy-patient-name')?.value.trim();
     const patientEmail = document.getElementById('therapy-patient-email')?.value.trim();
+    const patientPhone = (document.getElementById('therapy-patient-phone')?.value || '').trim();
     const address      = document.getElementById('therapy-patient-address')?.value.trim();
     const concern      = document.getElementById('therapy-patient-concern')?.value.trim();
 
@@ -553,7 +604,7 @@ const TherapistBooking = {
     const therapist = this.therapists.find(t => t.id === this.selectedTherapistId) || { name: 'Ayurvedic Therapist', specialty: 'General' };
     const { totalFee } = this.computeTotalBreakdown();
     const therapyTypeSummary = this.selectedTherapies.map(t => `${t.name} (₹${t.price})`).join(', ');
-    const dateObj = new Date(this.selectedDateString);
+    const dateObj = new Date(this.selectedDateString + 'T12:00:00');
     const dateFormatted = dateObj.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
     if (typeof BookingPaymentModal !== 'undefined') {
@@ -562,16 +613,18 @@ const TherapistBooking = {
         specialistName: `${therapist.name} (${therapyTypeSummary})`,
         slotText: `${dateFormatted} at ${this.selectedTimeSlot}`,
         amount: totalFee,
+        clinicLabel: 'Pay on Visit',
         onConfirmed: async (paymentInfo) => {
-          await this.executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted);
+          await this.executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, patientPhone, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted);
         }
       });
     } else {
-      this.executeTherapistBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: totalFee }, patientName, patientEmail, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted);
+      this.executeTherapistBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: totalFee }, patientName, patientEmail, patientPhone, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted)
+        .catch(err => showToast(err.message || 'Error scheduling therapy session', 'error'));
     }
   },
 
-  async executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, address, concern, therapyType, therapist, totalFee, dateFormatted) {
+  async executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, patientPhone, address, concern, therapyType, therapist, totalFee, dateFormatted) {
     const btn = document.getElementById('confirm-therapy-btn');
     if (btn) {
       btn.disabled = true;
@@ -588,13 +641,15 @@ const TherapistBooking = {
           timeSlot: this.selectedTimeSlot,
           patientName,
           patientEmail,
+          patientPhone,
           therapyType: therapyType || "General Ayurvedic Session",
           selectedTherapies: this.selectedTherapies,
           address,
           concern,
+          promoCode: this.appliedPromoCode || '',
           amount: paymentInfo.amount !== undefined ? paymentInfo.amount : totalFee,
           paymentMethod: paymentInfo.paymentMethod || 'UPI Direct',
-          paymentStatus: 'Paid',
+          paymentStatus: paymentInfo.paymentStatus || 'Paid',
           paymentId: paymentInfo.paymentId || ('UPI-TH-' + Date.now())
         })
       });
@@ -603,37 +658,54 @@ const TherapistBooking = {
       if (!res.ok) throw new Error(data.message || 'Session booking failed');
 
       const finalAmount = data.booking?.amount !== undefined ? data.booking.amount : totalFee;
+      const payMethodLabel = data.booking?.paymentMethod || paymentInfo.paymentMethod || 'UPI Direct';
+      const payStatusLabel = data.booking?.paymentStatus || paymentInfo.paymentStatus || 'Paid';
+      const thSnap = data.booking?.therapistSnapshot || therapist;
+      const waNotifs = data.booking?.whatsappNotifications || {};
+      const certDisplay = thSnap.registrationNumber || thSnap.platformCertId || `VN-TH-${therapist.id}`;
       const overlay = document.getElementById('checkout-success-overlay');
       const titleEl = overlay?.querySelector('.success-title');
       const summaryEl = document.getElementById('success-invoice-summary');
 
-      if (titleEl) titleEl.textContent = "Therapy Session Booked & Paid! 🌿";
+      if (titleEl) titleEl.textContent = "Therapy Session Booked! 🌿";
 
       if (summaryEl) {
         const otpVal = data.booking.otp_code || data.booking.otpCode || '----';
         summaryEl.innerHTML = `
-          Your home therapy session with <strong>${this.escapeHtml(therapist.name)}</strong> is confirmed:
-          <div class="therapy-success-details" style="background-color: #f0fdf4; border-radius: 8px; padding: 16px; margin: 15px 0; border: 1px solid #86efac;">
-            <div style="margin-bottom: 8px;"><i class="ri-calendar-event-line" style="color: #16a34a;"></i> <strong>Date:</strong> ${dateFormatted}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-time-line" style="color: #16a34a;"></i> <strong>Time:</strong> ${this.escapeHtml(this.selectedTimeSlot)}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-leaf-line" style="color: #16a34a;"></i> <strong>Therapies:</strong> ${this.escapeHtml(data.booking.therapyType || therapyType)}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-map-pin-line" style="color: #16a34a;"></i> <strong>Visit Address:</strong> ${this.escapeHtml(address)}</div>
-            <div style="margin-bottom: 8px;"><i class="ri-user-line" style="color: #16a34a;"></i> <strong>Patient:</strong> ${this.escapeHtml(patientName)} (${this.escapeHtml(patientEmail)})</div>
-            <div style="margin-bottom: 8px;"><i class="ri-shield-check-line" style="color: #16a34a;"></i> <strong>Payment Status:</strong> <span style="color:#15803d; font-weight:800;">PAID (₹${finalAmount} via UPI Direct)</span></div>
-            <div style="margin-bottom: 8px; font-size: 15px;"><i class="ri-shield-keyhole-line" style="color: var(--secondary-dark);"></i> <strong>Patient OTP Code:</strong> <strong style="font-size: 18px; color: #16a34a; font-family: monospace;">${this.escapeHtml(otpVal)}</strong></div>
+          <div style="display:flex;align-items:center;gap:12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:12px;margin:10px 0;text-align:left;">
+            <img src="${this.escapeHtml(thSnap.avatar || 'assets/doctor_avatar.png')}" alt="${this.escapeHtml(thSnap.name)}" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #0d9488;" onerror="this.src='assets/doctor_avatar.png'">
+            <div style="font-size:12.5px;line-height:1.45;">
+              <strong style="font-size:14px;color:#0f172a;">${this.escapeHtml(thSnap.name)}</strong><br>
+              <span style="color:#0d9488;font-weight:700;">Cert ID: ${this.escapeHtml(certDisplay)}</span> &bull; <span>${this.escapeHtml(thSnap.experience || 'Experienced Vaidya')}</span><br>
+              <span><i class="ri-phone-line"></i> ${this.escapeHtml(thSnap.phone || 'Clinic Support')} &bull; ${this.escapeHtml(thSnap.specialty || '')}</span>
+            </div>
           </div>
-          <p style="margin-top:16px;font-size:13px;color:var(--text-secondary); line-height: 1.5;">
-            ⚠️ <strong>Important:</strong> Please keep this OTP code safe. Share it with your therapist <strong>only when they arrive at your home</strong> to verify their identity and start the therapy session.
+          <div class="therapy-success-details" style="background-color: #f0fdf4; border-radius: 8px; padding: 14px; margin: 10px 0; border: 1px solid #86efac; text-align:left;">
+            <div style="margin-bottom: 6px;"><i class="ri-calendar-event-line" style="color: #16a34a;"></i> <strong>Slot:</strong> ${dateFormatted} at ${this.escapeHtml(this.selectedTimeSlot)}</div>
+            <div style="margin-bottom: 6px;"><i class="ri-leaf-line" style="color: #16a34a;"></i> <strong>Therapies:</strong> ${this.escapeHtml(data.booking.therapyType || therapyType)}</div>
+            <div style="margin-bottom: 6px;"><i class="ri-map-pin-line" style="color: #16a34a;"></i> <strong>Visit Address:</strong> ${this.escapeHtml(address)}</div>
+            <div style="margin-bottom: 6px;"><i class="ri-shield-check-line" style="color: #16a34a;"></i> <strong>Payment:</strong> <span style="color:#15803d; font-weight:800;">${this.escapeHtml(payStatusLabel)} (₹${finalAmount} via ${this.escapeHtml(payMethodLabel)})</span></div>
+            <div style="margin-bottom: 8px; font-size: 14px;"><i class="ri-shield-keyhole-line" style="color: var(--secondary-dark);"></i> <strong>Visit OTP:</strong> <strong style="font-size: 18px; color: #16a34a; font-family: monospace;">${this.escapeHtml(otpVal)}</strong> &bull; <strong>ID:</strong> #${data.booking.id}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              ${waNotifs.patientWaUrl ? `<a href="${this.escapeHtml(waNotifs.patientWaUrl)}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> WhatsApp Receipt</a>` : ''}
+              ${waNotifs.therapistWaUrl ? `<a href="${this.escapeHtml(waNotifs.therapistWaUrl)}" target="_blank" style="background:#0d9488;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Alert Therapist on WhatsApp</a>` : ''}
+            </div>
+          </div>
+          <p style="margin-top:10px;font-size:12.5px;color:var(--text-secondary); line-height: 1.5;">
+            ⚠️ Keep your 4-digit OTP safe &amp; share it with the therapist only upon arrival. You will get WhatsApp &amp; live location tracking alerts when the therapist accepts and leaves for your address.
           </p>
         `;
       }
 
+      if (typeof Cart !== 'undefined' && Cart.setSuccessOverlayMode) {
+        Cart.setSuccessOverlayMode('therapist', data.booking.id);
+      }
       overlay?.classList.add('active');
       this.resetBookingForm();
 
     } catch (err) {
       console.error(err);
-      showToast(err.message || 'Error scheduling therapy session', 'error');
+      throw err;
     } finally {
       if (btn) {
         btn.disabled = false;

@@ -517,10 +517,13 @@ const Auth = {
       return;
     }
 
-    container.innerHTML = doctors.map(d => {
+    container.innerHTML = doctors.map((d, idx) => {
       const statusClass = `status-${(d.status || 'scheduled').toLowerCase().replace(' ', '')}`;
-      const videoRoom = d.videoRoomId || `VedNidan_Consultation_${d.id}`;
-      const canJoinVideo = d.status !== 'Cancelled';
+      const meetUrl = d.meetLink || '';
+      const canJoinVideo = d.status !== 'Cancelled' && Boolean(meetUrl);
+      const hasRx = Boolean(d.prescription || (d.prescribedMedicines && d.prescribedMedicines.length > 0));
+      if (!window.__vnActDoctorCache) window.__vnActDoctorCache = {};
+      window.__vnActDoctorCache[d.id] = d;
 
       return `
         <div class="activity-item-card">
@@ -536,17 +539,22 @@ const Auth = {
             ${d.symptom ? `<div><strong>Chief Concern:</strong> <span style="color:var(--text-secondary);font-style:italic;">${d.symptom}</span></div>` : ''}
           </div>
 
-          ${d.prescription ? `
+          ${hasRx ? `
             <div style="margin-top:10px;background:var(--accent);padding:10px 12px;border-radius:6px;border:1px solid rgba(10,77,60,0.1);font-size:12px;">
               <strong style="color:var(--primary-dark);"><i class="ri-file-list-3-line"></i> Prescription Notes:</strong>
-              <div style="margin-top:4px;color:var(--text-primary);white-space:pre-line;">${d.prescription}</div>
+              <div style="margin-top:4px;color:var(--text-primary);white-space:pre-line;">${d.prescription || ''}</div>
             </div>
           ` : ''}
 
-          <div class="activity-card-actions">
+          <div class="activity-card-actions" style="flex-wrap:wrap;">
             ${canJoinVideo ? `
-              <button class="btn-act-video" onclick="Auth.joinDoctorCall('${videoRoom}')">
-                <i class="ri-video-on-line"></i> 🎥 Join Live Video Room
+              <button class="btn-act-video" onclick="Auth.joinDoctorCall('${encodeURIComponent(meetUrl)}')">
+                <i class="ri-video-on-line"></i> Join Google Meet
+              </button>
+            ` : ''}
+            ${hasRx ? `
+              <button class="btn-act-primary" onclick="if (typeof VedNidanRxPdf !== 'undefined' && window.__vnActDoctorCache && window.__vnActDoctorCache[${d.id}]) VedNidanRxPdf.download(window.__vnActDoctorCache[${d.id}]);">
+                <i class="ri-file-download-line"></i> Download Official Rx PDF
               </button>
             ` : ''}
             <button class="btn-act-secondary" onclick="Auth.trackThisSession(${d.id})">
@@ -577,6 +585,11 @@ const Auth = {
     container.innerHTML = therapists.map(t => {
       const statusClass = `status-${(t.status || 'pending').toLowerCase().replace(' ', '')}`;
       const otp = t.otpCode || t.otp_code || '----';
+      const thSnap = t.therapistSnapshot || {};
+      const certDisplay = thSnap.registrationNumber || t.therapistRegNo || thSnap.platformCertId || t.therapistCertId || `VN-TH-${t.therapistId || ''}`;
+      const thPhone = thSnap.phone || '';
+      const thExp = thSnap.experience || '';
+      const liveMapUrl = t.liveLocation?.mapsUrl || '';
 
       return `
         <div class="activity-item-card">
@@ -585,11 +598,18 @@ const Auth = {
               <span class="activity-card-id">Session #${t.id}</span>
               <span class="activity-card-date"><i class="ri-calendar-event-line"></i> ${t.date} at ${t.timeSlot}</span>
             </div>
-            <span class="activity-status-pill ${statusClass}"><i class="ri-record-circle-fill" style="font-size:8px;"></i> ${t.status || 'Pending'}</span>
+            <span class="activity-status-pill ${statusClass}"><i class="ri-record-circle-fill" style="font-size:8px;"></i> ${t.status || 'Confirmed'}</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:10px;background:#f0fdfa;padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:12px;">
+            <img src="${thSnap.avatar || 'assets/doctor_avatar.png'}" alt="${t.therapistName || 'Therapist'}" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #0d9488;" onerror="this.src='assets/doctor_avatar.png'">
+            <div>
+              <strong style="color:var(--primary-dark);">${t.therapistName || 'Ayurvedic Therapist'}</strong> &bull; <span style="color:#0d9488;font-weight:700;">${certDisplay}</span><br>
+              <span style="color:#475569;">${thExp ? thExp + ' | ' : ''}${thPhone ? 'Ph: ' + thPhone : ''}</span>
+            </div>
           </div>
 
           <div style="font-size:13px;line-height:1.6;">
-            <div><strong>Therapist:</strong> <span style="color:var(--primary-dark);font-weight:700;">${t.therapistName || 'Ayurvedic Therapist'}</span></div>
             <div><strong>Therapy Type:</strong> <span style="color:var(--secondary-dark);font-weight:700;">${t.therapyType || 'Panchakarma / Abhyanga'}</span></div>
             <div><strong>Visit Address:</strong> <span style="color:var(--text-secondary);">${t.address || 'Address provided during booking'}</span></div>
           </div>
@@ -606,13 +626,18 @@ const Auth = {
           ${t.feedback ? `
             <div style="background:var(--accent);padding:10px 12px;border-radius:6px;font-size:12px;margin-bottom:8px;">
               <strong>Therapist Report:</strong> <em>"${t.feedback}"</em>
-              ${t.rating ? `<div style="color:var(--secondary-dark);font-weight:700;margin-top:2px;">Wellness Score: ${'★'.repeat(t.rating)}</div>` : ''}
+              ${t.rating ? `<div style="color:var(--secondary-dark);font-weight:700;margin-top:2px;">Therapist Wellness Score: ${'★'.repeat(t.rating)}</div>` : ''}
             </div>
           ` : ''}
 
-          <div class="activity-card-actions">
+          <div class="activity-card-actions" style="flex-wrap:wrap;">
+            ${liveMapUrl ? `
+              <a href="${liveMapUrl}" target="_blank" class="btn-act-primary" style="text-decoration:none;background:#2563eb;">
+                <i class="ri-map-pin-2-line"></i> Live Therapist Location
+              </a>
+            ` : ''}
             <button class="btn-act-primary" onclick="Auth.trackThisSession(${t.id})">
-              <i class="ri-navigation-line"></i> 🏍️ Track Therapist Route & Arrival
+              <i class="ri-navigation-line"></i> ${t.status === 'Completed' && !t.patientFeedback ? 'Rate & Review Session' : 'Track Live Status & Arrival'}
             </button>
           </div>
         </div>
@@ -665,9 +690,13 @@ const Auth = {
     }
   },
 
-  joinDoctorCall(roomName) {
-    const url = `https://meet.jit.si/${roomName}`;
-    window.open(url, '_blank');
+  joinDoctorCall(encodedUrl) {
+    const url = decodeURIComponent(String(encodedUrl || ''));
+    if (!url || !/^https?:\/\//i.test(url)) {
+      if (typeof showToast === 'function') showToast('Google Meet link not shared yet by doctor.', 'warning');
+      return;
+    }
+    window.open(url, '_blank', 'noopener');
   },
 
   autofillForms() {
@@ -679,14 +708,18 @@ const Auth = {
     // Doctor booking
     const docName = document.getElementById('booking-patient-name');
     const docEmail = document.getElementById('booking-patient-email');
+    const docPhone = document.getElementById('booking-patient-phone');
     if (docName && !docName.value) docName.value = name;
     if (docEmail && !docEmail.value) docEmail.value = email;
+    if (docPhone && !docPhone.value && phone) docPhone.value = phone;
 
     // Therapist booking
     const thName = document.getElementById('therapy-patient-name');
     const thEmail = document.getElementById('therapy-patient-email');
+    const thPhone = document.getElementById('therapy-patient-phone');
     if (thName && !thName.value) thName.value = name;
     if (thEmail && !thEmail.value) thEmail.value = email;
+    if (thPhone && !thPhone.value && phone) thPhone.value = phone;
 
     // Checkout form
     const ckName = document.getElementById('checkout-name');

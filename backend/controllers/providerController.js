@@ -3,6 +3,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
 const { buildTherapyCatalog, sanitizePrice } = require('../utils/catalogDefaults');
+const { sendWhatsAppNotification } = require('../utils/whatsappService');
 
 // ===== LOCAL FILE PATHS =====
 const bookingsFilePath = path.join(__dirname, '../data/bookings.json');
@@ -518,61 +519,21 @@ exports.getBookings = async (req, res) => {
       return res.status(400).json({ message: 'Provider ID and Role are required' });
     }
 
-    const pId = parseInt(providerId);
-
-    if (!isConfigured) {
-      const accounts = readFileHelper(accountsFilePath, []);
-      const account = accounts.find(a => a.id === pId);
-      const accountName = account ? account.name.toLowerCase() : '';
-
-      if (role === 'doctor') {
-        const list = readFileHelper(bookingsFilePath);
-        let filtered = list.filter(b => b.doctorId === pId || (accountName && b.doctorName && b.doctorName.toLowerCase().includes(accountName)));
-        if (filtered.length === 0) filtered = list; // Fallback to display active appointments if no strict ID filter match
-        return res.json(filtered);
-      } else {
-        const list = readFileHelper(therapistBookingsFilePath);
-        let filtered = list.filter(b => b.therapistId === pId || (accountName && b.therapistName && b.therapistName.toLowerCase().includes(accountName)));
-        if (filtered.length === 0) filtered = list; // Fallback to display active therapy sessions if no strict ID filter match
-        return res.json(filtered);
-      }
-    }
+    const pId = Number(providerId);
+    const accounts = readFileHelper(accountsFilePath, []);
+    const account = accounts.find(a => Number(a.id) === pId);
+    const accountName = account ? account.name.toLowerCase() : '';
 
     if (role === 'doctor') {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select('*')
-        .eq('doctor_id', pId)
-        .order('date', { ascending: true })
-        .order('time_slot', { ascending: true });
-
-      if (error) throw error;
-      const formatted = data.map(b => ({
-        id: b.id, doctorId: b.doctor_id, doctorName: b.doctor_name,
-        date: b.date, timeSlot: b.time_slot, patientName: b.patient_name,
-        patientEmail: b.patient_email, symptom: b.symptom,
-        status: b.status || 'Scheduled', prescription: b.prescription || '',
-        videoRoomId: b.video_room_id || '', bookedAt: b.booked_at
-      }));
-      return res.json(formatted);
+      const list = readFileHelper(bookingsFilePath, []);
+      let filtered = list.filter(b => Number(b.doctorId) === pId || (accountName && b.doctorName && b.doctorName.toLowerCase().includes(accountName)));
+      if (filtered.length === 0) filtered = list;
+      return res.json(filtered);
     } else {
-      const { data, error } = await supabase
-        .from('therapist_bookings')
-        .select('*')
-        .eq('therapist_id', pId)
-        .order('date', { ascending: true })
-        .order('time_slot', { ascending: true });
-
-      if (error) throw error;
-      const formatted = data.map(t => ({
-        id: t.id, therapistId: t.therapist_id, therapistName: t.therapist_name,
-        date: t.date, timeSlot: t.time_slot, patientName: t.patient_name,
-        patientEmail: t.patient_email, therapyType: t.therapy_type,
-        address: t.address || '', status: t.status || 'Pending',
-        otpCode: t.otp_code || '', feedback: t.feedback || '',
-        rating: t.rating || 5, bookedAt: t.booked_at
-      }));
-      return res.json(formatted);
+      const list = readFileHelper(therapistBookingsFilePath, []);
+      let filtered = list.filter(b => Number(b.therapistId) === pId || (accountName && b.therapistName && b.therapistName.toLowerCase().includes(accountName)));
+      if (filtered.length === 0) filtered = list;
+      return res.json(filtered);
     }
 
   } catch (error) {
@@ -583,39 +544,114 @@ exports.getBookings = async (req, res) => {
 
 // =========================================================
 // 6. PUT /api/provider/doctor/booking/:id
-//    Update consultation call state + prescription
+//    Update Google Meet consultation link + multi-medicine prescription
 // =========================================================
 exports.updateDoctorBooking = async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
-    const { status, prescription } = req.body;
+    const id = Number(req.params.id);
+    const {
+      status,
+      meetLink,
+      prescription,
+      prescribedMedicines,
+      prescribedTherapies,
+      diagnosis,
+      dosage,
+      advice
+    } = req.body || {};
+
     if (!status) return res.status(400).json({ message: 'Status is required' });
 
-    let videoRoomId = '';
-    if (status === 'In-Call') videoRoomId = `VedNidan_Consultation_${id}`;
+    const bookings = readFileHelper(bookingsFilePath, []);
+    const idx = bookings.findIndex(b => Number(b.id) === id);
+    if (idx === -1) return res.status(404).json({ message: 'Booking not found' });
 
-    if (!isConfigured) {
-      const bookings = readFileHelper(bookingsFilePath);
-      const idx = bookings.findIndex(b => b.id === id);
-      if (idx === -1) return res.status(404).json({ message: 'Booking not found' });
+    const current = bookings[idx];
+    current.status = status;
 
-      bookings[idx].status = status;
-      if (videoRoomId) bookings[idx].videoRoomId = videoRoomId;
-      if (prescription !== undefined) bookings[idx].prescription = prescription;
-
-      writeFileHelper(bookingsFilePath, bookings);
-      return res.json({ success: true, booking: bookings[idx] });
+    if (meetLink !== undefined) {
+      const cleanLink = String(meetLink || '').trim();
+      if (cleanLink) {
+        current.meetLink = /^https?:\/\//i.test(cleanLink) ? cleanLink : `https://${cleanLink}`;
+      }
     }
 
-    const updates = { status };
-    if (videoRoomId) updates.video_room_id = videoRoomId;
-    if (prescription !== undefined) updates.prescription = prescription;
+    if (Array.isArray(prescribedMedicines)) {
+      current.prescribedMedicines = prescribedMedicines
+        .map(m => ({
+          id: m.id || '',
+          name: String(m.name || '').trim(),
+          dosage: String(m.dosage || '').trim(),
+          duration: String(m.duration || '').trim()
+        }))
+        .filter(m => m.name);
+    }
+    if (Array.isArray(prescribedTherapies)) {
+      current.prescribedTherapies = prescribedTherapies.map(t => String(t || '').trim()).filter(Boolean);
+    }
+    if (diagnosis !== undefined) current.diagnosis = String(diagnosis || '').trim();
+    if (dosage !== undefined) current.dosage = String(dosage || '').trim();
+    if (advice !== undefined) current.advice = String(advice || '').trim();
+    if (prescription !== undefined) current.prescription = String(prescription || '');
+    if (status === 'Completed' && !current.completedAt) {
+      current.completedAt = new Date().toISOString();
+    }
 
-    const { data, error } = await supabase
-      .from('bookings').update(updates).eq('id', id).select('*').single();
-    if (error) throw error;
+    let whatsappNotification = null;
+    const patientPhone = current.patientPhone || '';
 
-    res.json({ success: true, booking: { id: data.id, status: data.status, videoRoomId: data.video_room_id, prescription: data.prescription } });
+    if (status === 'In-Call') {
+      const callUrl = current.meetLink || 'https://meet.google.com/new';
+      const msg =
+        `Namaste ${current.patientName}! Your VedNidan Doctor Consultation with ${current.doctorName} has STARTED.\n` +
+        `Join Google Meet now: ${callUrl}\n` +
+        `Booking ID: #${current.id}`;
+      whatsappNotification = await sendWhatsAppNotification({
+        toPhone: patientPhone,
+        recipientRole: 'patient',
+        recipientName: current.patientName,
+        eventType: 'doctor_meet_started',
+        message: msg,
+        bookingId: current.id
+      });
+      current.whatsappNotifications = {
+        ...(current.whatsappNotifications || {}),
+        meetJoinWaUrl: whatsappNotification.waUrl
+      };
+    } else if (status === 'Completed' && current.prescription) {
+      const medsSummary = (current.prescribedMedicines || []).map((m, i) => `${i + 1}. ${m.name}`).join(', ');
+      const msg =
+        `Namaste ${current.patientName}! Your consultation with ${current.doctorName} is COMPLETED.\n` +
+        `Medicines Prescribed: ${medsSummary || 'See prescription PDF'}\n` +
+        `Download your official VedNidan Prescription PDF from Track Session / My Activities and upload it in Prescription Reader to order medicines directly.`;
+      whatsappNotification = await sendWhatsAppNotification({
+        toPhone: patientPhone,
+        recipientRole: 'patient',
+        recipientName: current.patientName,
+        eventType: 'doctor_prescription_ready',
+        message: msg,
+        bookingId: current.id
+      });
+      current.whatsappNotifications = {
+        ...(current.whatsappNotifications || {}),
+        rxReadyWaUrl: whatsappNotification.waUrl
+      };
+    }
+
+    writeFileHelper(bookingsFilePath, bookings);
+
+    if (isConfigured && supabase) {
+      try {
+        const updates = { status };
+        if (current.meetLink) updates.video_room_id = current.meetLink;
+        if (prescription !== undefined) updates.prescription = current.prescription;
+        await supabase.from('bookings').update(updates).eq('id', id);
+      } catch (sbErr) {
+        console.warn('[Supabase Sync updateDoctorBooking fallback]', sbErr.message);
+      }
+    }
+
+    return res.json({ success: true, booking: current, whatsappNotification });
   } catch (error) {
     console.error('Update doctor booking error:', error);
     res.status(500).json({ message: 'Error saving session notes' });
@@ -624,55 +660,173 @@ exports.updateDoctorBooking = async (req, res) => {
 
 // =========================================================
 // 7. PUT /api/provider/therapist/booking/:id
-//    Update therapy dispatch status (with OTP verification)
+//    Update therapy lifecycle (Accept -> En Route GPS -> Arrived -> OTP Verify + Timer -> Complete)
 // =========================================================
 exports.updateTherapistBooking = async (req, res) => {
   try {
-    const id = parseInt(req.params.id);
-    const { status, otpCode, feedback, rating } = req.body;
-    if (!status) return res.status(400).json({ message: 'Status is required' });
+    const id = Number(req.params.id);
+    const { status, otpCode, feedback, rating, liveLocation, locationOnly } = req.body || {};
 
-    if (!isConfigured) {
-      const list = readFileHelper(therapistBookingsFilePath);
-      const idx = list.findIndex(b => b.id === id);
-      if (idx === -1) return res.status(404).json({ message: 'Booking not found' });
+    const list = readFileHelper(therapistBookingsFilePath, []);
+    const idx = list.findIndex(b => Number(b.id) === id);
+    if (idx === -1) return res.status(404).json({ message: 'Booking not found' });
 
-      const currentBooking = list[idx];
-      if (status === 'In Progress') {
-        const storedOtp = currentBooking.otpCode || currentBooking.otp_code;
-        if (!otpCode || String(otpCode).trim() !== String(storedOtp).trim()) {
-          return res.status(400).json({ success: false, message: 'Invalid 4-digit Patient OTP. Session cannot begin!' });
-        }
-      }
+    const currentBooking = list[idx];
 
-      currentBooking.status = status;
-      if (feedback !== undefined) currentBooking.feedback = feedback;
-      if (rating !== undefined) currentBooking.rating = parseInt(rating);
+    // Update live GPS location if provided
+    if (liveLocation && typeof liveLocation === 'object') {
+      const lat = Number(liveLocation.lat);
+      const lng = Number(liveLocation.lng);
+      const mapsUrl = (!Number.isNaN(lat) && !Number.isNaN(lng) && (lat !== 0 || lng !== 0))
+        ? `https://maps.google.com/?q=${lat},${lng}`
+        : (liveLocation.mapsUrl || '');
+      currentBooking.liveLocation = {
+        lat: Number.isNaN(lat) ? null : lat,
+        lng: Number.isNaN(lng) ? null : lng,
+        mapsUrl,
+        label: String(liveLocation.label || (mapsUrl ? 'Live GPS Location' : 'Clinic Dispatched')).trim(),
+        updatedAt: new Date().toISOString()
+      };
+    }
 
+    if (locationOnly && !status) {
       writeFileHelper(therapistBookingsFilePath, list);
       return res.json({ success: true, booking: currentBooking });
     }
 
-    const { data: dbBooking, error: fetchErr } = await supabase
-      .from('therapist_bookings').select('*').eq('id', id).single();
-    if (fetchErr) throw fetchErr;
+    if (!status) return res.status(400).json({ message: 'Status is required' });
 
     if (status === 'In Progress') {
-      const storedOtp = dbBooking.otp_code;
+      const storedOtp = currentBooking.otpCode || currentBooking.otp_code;
       if (!otpCode || String(otpCode).trim() !== String(storedOtp).trim()) {
         return res.status(400).json({ success: false, message: 'Invalid 4-digit Patient OTP. Session cannot begin!' });
       }
+      if (!currentBooking.startedAt) {
+        currentBooking.startedAt = new Date().toISOString();
+      }
     }
 
-    const updates = { status };
-    if (feedback !== undefined) updates.feedback = feedback;
-    if (rating !== undefined) updates.rating = parseInt(rating);
+    const nowIso = new Date().toISOString();
+    if (status === 'Accepted' && !currentBooking.acceptedAt) currentBooking.acceptedAt = nowIso;
+    if (status === 'En Route' && !currentBooking.enRouteAt) currentBooking.enRouteAt = nowIso;
+    if (status === 'Arrived' && !currentBooking.arrivedAt) currentBooking.arrivedAt = nowIso;
+    if (status === 'Completed') {
+      currentBooking.completedAt = nowIso;
+      if (currentBooking.startedAt) {
+        const diffMs = Math.max(0, new Date(nowIso).getTime() - new Date(currentBooking.startedAt).getTime());
+        currentBooking.durationMinutes = Math.max(1, Math.round(diffMs / 60000));
+      }
+    }
 
-    const { data: updated, error: updateErr } = await supabase
-      .from('therapist_bookings').update(updates).eq('id', id).select('*').single();
-    if (updateErr) throw updateErr;
+    currentBooking.status = status;
+    if (feedback !== undefined) currentBooking.feedback = String(feedback || '').trim();
+    if (rating !== undefined && !Number.isNaN(Number(rating))) currentBooking.rating = Math.min(5, Math.max(1, parseInt(rating, 10)));
 
-    res.json({ success: true, booking: { id: updated.id, status: updated.status, feedback: updated.feedback, rating: updated.rating } });
+    // Enrich therapistSnapshot if missing on older bookings
+    if (!currentBooking.therapistSnapshot) {
+      const therapists = readFileHelper(therapistsFilePath, []);
+      const th = therapists.find(t => Number(t.id) === Number(currentBooking.therapistId));
+      if (th) {
+        currentBooking.therapistSnapshot = {
+          id: th.id,
+          name: th.name,
+          avatar: th.avatar || 'assets/doctor_avatar.png',
+          phone: th.phone || '',
+          specialty: th.specialty || '',
+          qualification: th.qualification || '',
+          experience: th.experience || '',
+          registrationNumber: th.registrationNumber || '',
+          platformCertId: th.platformCertId || `VN-TH-${th.id}`,
+          therapies: th.therapies || []
+        };
+      }
+    }
+
+    let whatsappNotification = null;
+    const thSnap = currentBooking.therapistSnapshot || {};
+    const certLabel = currentBooking.therapistRegNo || currentBooking.therapistCertId || thSnap.platformCertId || '';
+    const patientPhone = currentBooking.patientPhone || '';
+
+    if (status === 'Accepted') {
+      const msg =
+        `Namaste ${currentBooking.patientName}! Your VedNidan Therapy Booking #${currentBooking.id} is ACCEPTED.\n` +
+        `Therapist: ${currentBooking.therapistName} (${certLabel})\n` +
+        `Experience: ${thSnap.experience || 'Certified Specialist'} | Specialty: ${thSnap.specialty || 'Ayurveda'}\n` +
+        `Contact: ${thSnap.phone || 'Clinic Support'}\n` +
+        `Therapies: ${currentBooking.therapyType}\n` +
+        `Slot: ${currentBooking.date} at ${currentBooking.timeSlot}`;
+      whatsappNotification = await sendWhatsAppNotification({
+        toPhone: patientPhone,
+        recipientRole: 'patient',
+        recipientName: currentBooking.patientName,
+        eventType: 'therapist_accepted',
+        message: msg,
+        bookingId: currentBooking.id
+      });
+    } else if (status === 'En Route') {
+      const locLine = currentBooking.liveLocation?.mapsUrl
+        ? `Live Location Map: ${currentBooking.liveLocation.mapsUrl}`
+        : `Track live arrival in VedNidan -> Track Session (#${currentBooking.id})`;
+      const msg =
+        `Namaste ${currentBooking.patientName}! Therapist ${currentBooking.therapistName} (Ph: ${thSnap.phone || 'Support'}) has LEFT for your address.\n` +
+        `${locLine}\n` +
+        `Keep your 4-digit Visit OTP (${currentBooking.otpCode}) ready when they reach.`;
+      whatsappNotification = await sendWhatsAppNotification({
+        toPhone: patientPhone,
+        recipientRole: 'patient',
+        recipientName: currentBooking.patientName,
+        eventType: 'therapist_en_route',
+        message: msg,
+        bookingId: currentBooking.id
+      });
+    } else if (status === 'Arrived') {
+      const msg =
+        `Namaste ${currentBooking.patientName}! Therapist ${currentBooking.therapistName} has ARRIVED at your location.\n` +
+        `Please share your 4-digit OTP: ${currentBooking.otpCode} to verify and start your therapy timer.`;
+      whatsappNotification = await sendWhatsAppNotification({
+        toPhone: patientPhone,
+        recipientRole: 'patient',
+        recipientName: currentBooking.patientName,
+        eventType: 'therapist_arrived',
+        message: msg,
+        bookingId: currentBooking.id
+      });
+    } else if (status === 'Completed') {
+      const msg =
+        `Namaste ${currentBooking.patientName}! Your therapy session with ${currentBooking.therapistName} is COMPLETED.\n` +
+        `Please share your experience & star rating on VedNidan Healthcare (Track Session / My Activities).`;
+      whatsappNotification = await sendWhatsAppNotification({
+        toPhone: patientPhone,
+        recipientRole: 'patient',
+        recipientName: currentBooking.patientName,
+        eventType: 'therapist_completed',
+        message: msg,
+        bookingId: currentBooking.id
+      });
+    }
+
+    if (whatsappNotification) {
+      currentBooking.whatsappNotifications = {
+        ...(currentBooking.whatsappNotifications || {}),
+        latestPatientWaUrl: whatsappNotification.waUrl,
+        lastEvent: whatsappNotification.eventType
+      };
+    }
+
+    writeFileHelper(therapistBookingsFilePath, list);
+
+    if (isConfigured && supabase) {
+      try {
+        const updates = { status };
+        if (feedback !== undefined) updates.feedback = currentBooking.feedback;
+        if (rating !== undefined) updates.rating = currentBooking.rating;
+        await supabase.from('therapist_bookings').update(updates).eq('id', id);
+      } catch (sbErr) {
+        console.warn('[Supabase Sync updateTherapistBooking fallback]', sbErr.message);
+      }
+    }
+
+    return res.json({ success: true, booking: currentBooking, whatsappNotification });
   } catch (error) {
     console.error('Update therapist booking error:', error);
     res.status(500).json({ message: 'Error processing dispatch flow step' });

@@ -81,6 +81,14 @@ router.delete('/provider-accounts/:id', adminController.deleteProviderAccount);
 router.get('/consultation-logs', adminController.getConsultationLogs);
 
 // NEW: System Settings & Default Credentials
+router.get('/public-config', adminController.getPublicPaymentConfig);
+router.get('/public-promotions', adminController.getPublicPromotions);
+router.post('/promotions/validate', adminController.validatePromoCode);
+router.get('/promotions', adminController.getPromotions);
+router.post('/promotions', adminController.addPromotion);
+router.put('/promotions/:id', adminController.updatePromotion);
+router.delete('/promotions/:id', adminController.deletePromotion);
+router.get('/whatsapp-logs', adminController.getWhatsappLogs);
 router.get('/settings', adminController.getSystemSettings);
 router.post('/login', adminController.adminLogin);
 router.post('/settings/credentials', adminController.updateAdminCredentials);

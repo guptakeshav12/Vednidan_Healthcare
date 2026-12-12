@@ -8,9 +8,9 @@
   const currentPort = window.location.port;
   const currentProtocol = window.location.protocol;
 
-  // Use relative path when served by Express (same server), otherwise use full URL
+  // Use relative /api whenever served from Express over HTTP/HTTPS (any port except Live Server)
   let API_BASE;
-  if (currentPort == BACKEND_PORT || (!currentPort && currentProtocol === 'https:')) {
+  if (currentProtocol.startsWith('http') && currentPort !== '5500' && currentPort !== '5501') {
     API_BASE = '/api';
   } else {
     // Running via Live Server or file:// — point to Express backend

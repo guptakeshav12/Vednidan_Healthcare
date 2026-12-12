@@ -290,6 +290,10 @@ const AdminApp = {
         titleEl.textContent = 'B2B Hospital & Consultancy Inquiries';
         descEl.textContent = 'Manage hospital growth, NABH, GIC/TPA, E-Aushadhi, FSSAI & Digital Marketing consultation requests.';
         break;
+      case 'promotions':
+        titleEl.textContent = 'Homepage Offers & Circular Carousel';
+        descEl.textContent = 'Manage bestseller highlights, festival promo codes, and time-limited discounts on the homepage circular slider.';
+        break;
       case 'settings':
         titleEl.textContent = 'System Settings & Credentials';
         descEl.textContent = 'View default login credentials, system status, and VedNidan Healthcare platform configuration.';
@@ -300,7 +304,7 @@ const AdminApp = {
   loadActiveTab() {
     // Read hash if available, else load dashboard
     const hash = window.location.hash.replace('#', '');
-    if (['dashboard', 'products', 'orders', 'bookings', 'therapist-bookings', 'analytics', 'users', 'doctors', 'therapists', 'partner-accounts', 'ai-consultations', 'b2b-inquiries', 'settings'].includes(hash)) {
+    if (['dashboard', 'products', 'orders', 'bookings', 'therapist-bookings', 'analytics', 'users', 'doctors', 'therapists', 'partner-accounts', 'ai-consultations', 'b2b-inquiries', 'promotions', 'settings'].includes(hash)) {
       this.switchTab(hash);
     } else {
       this.switchTab('dashboard');
@@ -345,6 +349,9 @@ const AdminApp = {
         break;
       case 'b2b-inquiries':
         await this.fetchB2BInquiries();
+        break;
+      case 'promotions':
+        await this.fetchPromotions();
         break;
       case 'settings':
         await this.fetchSettings();
@@ -510,6 +517,7 @@ const AdminApp = {
         // Status badge colour
         const statusColors = {
           'Scheduled': '#3b82f6',
+          'In-Call': '#f59e0b',
           'In Progress': '#f59e0b',
           'Completed': '#10b981',
           'Cancelled': '#ef4444'
@@ -517,27 +525,28 @@ const AdminApp = {
         const statusColor = statusColors[b.status] || '#6b7280';
         const statusBadge = `<span style="background:${statusColor}22;color:${statusColor};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${b.status || 'Scheduled'}</span>`;
 
-        // Video Room Link
-        let videoCell = '<span style="color:var(--admin-text-muted);font-size:12px;">—</span>';
-        if (b.videoRoomId) {
-          videoCell = `<a href="https://meet.jit.si/${b.videoRoomId}" target="_blank" style="color:#3b82f6;font-size:11px;text-decoration:none;" title="Join Jitsi Room"><i class="ri-video-chat-line"></i> Join Call</a>`;
+        // Google Meet Link
+        let videoCell = '<span style="color:var(--admin-text-muted);font-size:12px;">Not Started</span>';
+        if (b.meetLink) {
+          videoCell = `<a href="${escapeAdminHtml(b.meetLink)}" target="_blank" style="color:#4ade80;font-size:11px;text-decoration:none;font-weight:700;" title="Open Google Meet"><i class="ri-video-chat-line"></i> Google Meet</a>`;
         }
 
         // Prescription pill
         const rxCell = b.prescription
-          ? `<span title="${b.prescription}" style="display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--admin-success);font-size:12px;"><i class="ri-file-list-3-line"></i> ${b.prescription}</span>`
+          ? `<span title="${escapeAdminHtml(b.prescription)}" style="display:block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--admin-success);font-size:12px;"><i class="ri-file-list-3-line"></i> ${escapeAdminHtml(b.prescription)}</span>`
           : '<span style="color:var(--admin-text-muted);font-size:12px;">Pending</span>';
 
-        const payBadge = `<span style="background:rgba(22,163,74,0.15);color:#4ade80;border:1px solid rgba(22,163,74,0.3);padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;"><i class="ri-checkbox-circle-fill"></i> ${b.paymentStatus || 'Paid'} (${b.paymentMethod || 'UPI Direct'})</span>`;
+        const payBadge = `<span style="background:rgba(22,163,74,0.15);color:#4ade80;border:1px solid rgba(22,163,74,0.3);padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;"><i class="ri-checkbox-circle-fill"></i> ${escapeAdminHtml(b.paymentStatus || 'Paid')} (${escapeAdminHtml(b.paymentMethod || 'UPI Direct')})</span>`;
         return `
           <tr>
             <td><strong>#${b.id}</strong></td>
-            <td><strong>${b.patientName}</strong><br><span style="font-size:11px;color:var(--admin-text-muted);">${b.patientEmail || ''}</span></td>
-            <td>${b.doctorName}</td>
-            <td>${b.date} &nbsp;<span style="color:var(--admin-accent-gold);font-weight:700;">${b.timeSlot}</span></td>
-            <td><strong style="color:var(--admin-success); font-size:14px;">₹${b.amount || 499}</strong></td>
+            <td><strong>${escapeAdminHtml(b.patientName)}</strong><br><span style="font-size:11px;color:var(--admin-text-muted);">${escapeAdminHtml(b.patientPhone || b.patientEmail || '')}</span></td>
+            <td>${escapeAdminHtml(b.doctorName)}</td>
+            <td>${escapeAdminHtml(b.date)} &nbsp;<span style="color:var(--admin-accent-gold);font-weight:700;">${escapeAdminHtml(b.timeSlot)}</span></td>
+            <td><strong style="color:var(--admin-success); font-size:14px;">₹${b.amount !== undefined ? b.amount : 499}</strong></td>
             <td>${payBadge}</td>
-            <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${b.symptom}">${b.symptom}</td>
+            <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeAdminHtml(b.symptom)}">${escapeAdminHtml(b.symptom)}</td>
+            <td>${videoCell}</td>
             <td>${statusBadge}</td>
             <td>${rxCell}</td>
             <td>
@@ -561,37 +570,44 @@ const AdminApp = {
 
       const container = document.getElementById('therapist-bookings-table-body');
       if (this.therapistBookings.length === 0) {
-        container.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--admin-text-muted);">No therapist appointments scheduled.</td></tr>`;
+        container.innerHTML = `<tr><td colspan="12" style="text-align:center;color:var(--admin-text-muted);">No therapist appointments scheduled.</td></tr>`;
         return;
       }
 
       container.innerHTML = this.therapistBookings.map(b => {
-        // Dispatch status badge
         const dispatchColors = {
+          'Confirmed':   { bg: '#0d948822', txt: '#2dd4bf' },
           'Pending':     { bg: '#6b728022', txt: '#9ca3af' },
+          'Accepted':    { bg: '#10b98122', txt: '#34d399' },
           'En Route':    { bg: '#f59e0b22', txt: '#f59e0b' },
           'Arrived':     { bg: '#3b82f622', txt: '#3b82f6' },
           'In Progress': { bg: '#8b5cf622', txt: '#8b5cf6' },
           'Completed':   { bg: '#10b98122', txt: '#10b981' },
           'Cancelled':   { bg: '#ef444422', txt: '#ef4444' }
         };
-        const dc = dispatchColors[b.status] || dispatchColors['Pending'];
-        const statusBadge = `<span style="background:${dc.bg};color:${dc.txt};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${b.status || 'Pending'}</span>`;
+        const dc = dispatchColors[b.status] || dispatchColors['Confirmed'];
+        const durBadge = b.durationMinutes ? `<br><small style="color:var(--admin-text-muted);">${b.durationMinutes} mins</small>` : '';
+        const statusBadge = `<span style="background:${dc.bg};color:${dc.txt};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${escapeAdminHtml(b.status || 'Confirmed')}</span>${durBadge}`;
 
-        // OTP — revealed only when session active or completed
+        const payBadge = `<span style="background:rgba(22,163,74,0.15);color:#4ade80;border:1px solid rgba(22,163,74,0.3);padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;">${escapeAdminHtml(b.paymentStatus || 'Paid')} (${escapeAdminHtml(b.paymentMethod || 'UPI Direct')})</span>`;
+
+        const locHtml = b.liveLocation?.mapsUrl
+          ? `<br><a href="${escapeAdminHtml(b.liveLocation.mapsUrl)}" target="_blank" style="color:#60a5fa;font-size:11px;font-weight:700;text-decoration:none;"><i class="ri-map-pin-2-fill"></i> Live GPS Map</a>`
+          : (b.liveLocation?.label ? `<br><small style="color:#93c5fd;">${escapeAdminHtml(b.liveLocation.label)}</small>` : '');
+
         const showOtp = ['Arrived', 'In Progress', 'Completed'].includes(b.status);
         const otpCell = showOtp
-          ? `<span style="font-family:monospace;font-size:14px;font-weight:800;color:var(--admin-accent-gold);letter-spacing:3px;">${b.otpCode}</span>`
+          ? `<span style="font-family:monospace;font-size:14px;font-weight:800;color:var(--admin-accent-gold);letter-spacing:3px;">${escapeAdminHtml(b.otpCode)}</span>`
           : `<span style="color:var(--admin-text-muted);font-size:12px;">Hidden</span>`;
 
-        // Feedback & rating stars
         let feedbackCell = '<span style="color:var(--admin-text-muted);font-size:12px;">—</span>';
-        if (b.status === 'Completed') {
-          const stars = '★'.repeat(b.rating || 5) + '☆'.repeat(5 - (b.rating || 5));
+        if (b.status === 'Completed' || b.patientFeedback) {
+          const stars = '★'.repeat(b.patientRating || b.rating || 5) + '☆'.repeat(5 - (b.patientRating || b.rating || 5));
           feedbackCell = `
             <div style="font-size:12px;">
               <span style="color:var(--admin-accent-gold);">${stars}</span>
-              ${b.feedback ? `<br><span title="${b.feedback}" style="color:#e5e7eb;font-size:11px;display:block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${b.feedback}</span>` : ''}
+              ${b.feedback ? `<br><small style="color:#cbd5e1;" title="${escapeAdminHtml(b.feedback)}">Therapist: ${escapeAdminHtml(b.feedback.slice(0, 35))}</small>` : ''}
+              ${b.patientFeedback ? `<br><small style="color:#4ade80;" title="${escapeAdminHtml(b.patientFeedback)}">Patient: "${escapeAdminHtml(b.patientFeedback.slice(0, 35))}"</small>` : ''}
             </div>
           `;
         }
@@ -599,13 +615,16 @@ const AdminApp = {
         return `
           <tr>
             <td><strong>#${b.id}</strong></td>
-            <td><strong>${b.patientName}</strong><br><span style="font-size:11px;color:var(--admin-text-muted);">${b.patientEmail || ''}</span></td>
-            <td>${b.therapistName}</td>
-            <td><span style="background:rgba(207,168,92,0.1);color:var(--admin-accent-gold);padding:3px 8px;border-radius:4px;font-size:12px;font-weight:700;">${b.therapyType}</span></td>
-            <td>${b.date} &nbsp;<span style="color:var(--admin-accent-gold);font-weight:700;">${b.timeSlot}</span></td>
-            <td style="max-width:140px;font-size:12px;" title="${b.address}">
+            <td><strong>${escapeAdminHtml(b.patientName)}</strong><br><span style="font-size:11px;color:var(--admin-text-muted);">${escapeAdminHtml(b.patientPhone || b.patientEmail || '')}</span></td>
+            <td>${escapeAdminHtml(b.therapistName)}</td>
+            <td><span style="background:rgba(207,168,92,0.1);color:var(--admin-accent-gold);padding:3px 8px;border-radius:4px;font-size:12px;font-weight:700;">${escapeAdminHtml(b.therapyType)}</span></td>
+            <td>${escapeAdminHtml(b.date)} &nbsp;<span style="color:var(--admin-accent-gold);font-weight:700;">${escapeAdminHtml(b.timeSlot)}</span></td>
+            <td><strong style="color:var(--admin-success);font-size:14px;">₹${b.amount !== undefined ? b.amount : 799}</strong></td>
+            <td>${payBadge}</td>
+            <td style="max-width:170px;font-size:12px;" title="${escapeAdminHtml(b.address)}">
               <i class="ri-map-pin-line" style="color:var(--admin-accent-gold);"></i>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;max-width:110px;vertical-align:middle;">${b.address || 'In-Clinic'}</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;max-width:130px;vertical-align:middle;">${escapeAdminHtml(b.address || 'In-Clinic')}</span>
+              ${locHtml}
             </td>
             <td>${statusBadge}</td>
             <td>${otpCell}</td>
@@ -2141,6 +2160,147 @@ window.logoutAdmin = () => {
   sessionStorage.removeItem('vednidan_admin_auth');
   const overlay = document.getElementById('admin-login-overlay');
   if (overlay) overlay.style.display = 'flex';
+};
+
+// ===== HOMEPAGE PROMOTIONS & CIRCULAR CAROUSEL MANAGEMENT =====
+AdminApp.fetchPromotions = async function() {
+  const tbody = document.getElementById('promotions-table-body');
+  if (!tbody) return;
+  try {
+    const res = await fetch(`${ADMIN_API}/admin/promotions`);
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    AdminApp._promotions = data.slides || [];
+    const timerInput = document.getElementById('promo-auto-seconds');
+    if (timerInput && data.autoSlideSeconds) timerInput.value = data.autoSlideSeconds;
+
+    if (AdminApp._promotions.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--admin-text-muted);">No carousel slides configured yet. Click "+ Add Carousel Slide".</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = AdminApp._promotions.map(s => `
+      <tr>
+        <td><strong>#${s.order || 1}</strong></td>
+        <td>
+          <span style="background:rgba(16,185,129,0.16);color:#4ade80;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">${escapeAdminHtml(s.badge || 'Offer')}</span><br>
+          <strong style="color:var(--admin-text-main);">${escapeAdminHtml(s.title)}</strong><br>
+          <small style="color:var(--admin-text-muted);">${escapeAdminHtml((s.subtitle || '').slice(0, 70))}</small>
+        </td>
+        <td>
+          ${s.promoCode ? `<strong style="color:var(--admin-accent-gold);font-family:monospace;">${escapeAdminHtml(s.promoCode)}</strong> (${s.discountPercent || 0}% OFF)` : '<span style="color:var(--admin-text-muted);">No Code</span>'}
+          ${s.validUntil ? `<br><small style="color:#fbbf24;">Until ${escapeAdminHtml(s.validUntil)}</small>` : ''}
+        </td>
+        <td><span style="text-transform:capitalize;">${escapeAdminHtml(s.targetType || 'shop')}</span></td>
+        <td>
+          <span class="badge" style="background:${s.isActive !== false ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)'};color:${s.isActive !== false ? '#4ade80' : '#f87171'};">
+            ${s.isActive !== false ? 'Active' : 'Paused'}
+          </span>
+        </td>
+        <td>
+          <button class="btn-icon" title="Edit Slide" onclick="openEditPromoModal('${escapeAdminHtml(s.id)}')"><i class="ri-edit-line"></i></button>
+          <button class="btn-icon btn-delete" title="Delete Slide" onclick="deletePromoSlide('${escapeAdminHtml(s.id)}')"><i class="ri-delete-bin-line"></i></button>
+        </td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    console.error('Fetch promotions error:', err);
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#f87171;">Failed to load carousel slides.</td></tr>`;
+  }
+};
+
+AdminApp.savePromoTimer = async function() {
+  const sec = Math.min(30, Math.max(5, Number(document.getElementById('promo-auto-seconds')?.value) || 12));
+  try {
+    const res = await fetch(`${ADMIN_API}/admin/promotions/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoSlideSeconds: sec })
+    });
+    if (!res.ok) throw new Error();
+    alert(`Homepage carousel timer set to ${sec} seconds!`);
+  } catch {
+    alert('Failed to update timer setting.');
+  }
+};
+
+window.openAddPromoModal = () => {
+  document.getElementById('promo-modal-title').textContent = 'Add Circular Carousel Slide / Offer';
+  document.getElementById('promo-form').reset();
+  document.getElementById('promo-form-id').value = '';
+  document.getElementById('promo-order').value = ((AdminApp._promotions || []).length + 1);
+  document.getElementById('promo-is-active').checked = true;
+  document.getElementById('promo-modal-backdrop').classList.add('active');
+};
+
+window.openEditPromoModal = (id) => {
+  const slide = (AdminApp._promotions || []).find(s => String(s.id) === String(id));
+  if (!slide) return;
+  document.getElementById('promo-modal-title').textContent = 'Edit Carousel Slide / Offer';
+  document.getElementById('promo-form-id').value = slide.id;
+  document.getElementById('promo-badge').value = slide.badge || '';
+  document.getElementById('promo-order').value = slide.order || 1;
+  document.getElementById('promo-title').value = slide.title || '';
+  document.getElementById('promo-subtitle').value = slide.subtitle || '';
+  document.getElementById('promo-highlights').value = Array.isArray(slide.resultsHighlights) ? slide.resultsHighlights.join('\n') : '';
+  document.getElementById('promo-code').value = slide.promoCode || '';
+  document.getElementById('promo-discount').value = slide.discountPercent || 0;
+  document.getElementById('promo-target-type').value = slide.targetType || 'shop';
+  document.getElementById('promo-cta-text').value = slide.ctaText || '';
+  document.getElementById('promo-valid-until').value = slide.validUntil || '';
+  document.getElementById('promo-is-active').checked = slide.isActive !== false;
+  document.getElementById('promo-modal-backdrop').classList.add('active');
+};
+
+window.closePromoModal = () => {
+  document.getElementById('promo-modal-backdrop').classList.remove('active');
+};
+
+window.handlePromoFormSubmit = async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('promo-form-id').value.trim();
+  const targetType = document.getElementById('promo-target-type').value;
+  const payload = {
+    badge: document.getElementById('promo-badge').value.trim(),
+    order: Number(document.getElementById('promo-order').value) || 1,
+    title: document.getElementById('promo-title').value.trim(),
+    subtitle: document.getElementById('promo-subtitle').value.trim(),
+    resultsHighlights: document.getElementById('promo-highlights').value,
+    promoCode: document.getElementById('promo-code').value.trim().toUpperCase(),
+    discountPercent: Number(document.getElementById('promo-discount').value) || 0,
+    discountTarget: targetType,
+    targetType,
+    ctaText: document.getElementById('promo-cta-text').value.trim() || 'Explore Offer',
+    validUntil: document.getElementById('promo-valid-until').value,
+    isActive: document.getElementById('promo-is-active').checked
+  };
+
+  try {
+    const url = id ? `${ADMIN_API}/admin/promotions/${encodeURIComponent(id)}` : `${ADMIN_API}/admin/promotions`;
+    const method = id ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.message || 'Save failed');
+    closePromoModal();
+    AdminApp.fetchPromotions();
+  } catch (err) {
+    alert(err.message || 'Failed to save slide');
+  }
+};
+
+window.deletePromoSlide = async (id) => {
+  if (!confirm('Delete this carousel slide?')) return;
+  try {
+    const res = await fetch(`${ADMIN_API}/admin/promotions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error();
+    AdminApp.fetchPromotions();
+  } catch {
+    alert('Failed to delete slide');
+  }
 };
 
 // Initialize App

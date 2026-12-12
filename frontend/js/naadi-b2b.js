@@ -173,9 +173,15 @@ const NaadiQuiz = {
 };
 
 const B2BConsultancy = {
+  openPage() {
+    if (typeof App !== 'undefined' && App.navigateTo) {
+      App.navigateTo('b2b-page');
+    }
+  },
+
   selectService(serviceName) {
     if (typeof App !== 'undefined' && App.navigateTo) {
-      App.navigateTo('shop-page');
+      App.navigateTo('b2b-page');
     }
     setTimeout(() => {
       const sel = document.getElementById('b2b-service-select');
@@ -215,16 +221,12 @@ const B2BConsultancy = {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Submission failed');
 
-      const waText = encodeURIComponent(
-        `Namaste VedNidan Healthcare Solutions,\n` +
-        `Inquiry ID: ${data.inquiry.id}\n` +
-        `Name: ${contactName}\n` +
-        `Hospital/Firm: ${organizationName}\n` +
-        `Mobile: ${phone} | City: ${city}\n` +
-        `Service Required: ${service}\n` +
-        `Details: ${requirements || 'Consultation requested'}`
-      );
-      const waUrl = `https://wa.me/918000108726?text=${waText}`;
+      const waUrl = data.adminWaUrl || `https://wa.me/918000108726?text=${encodeURIComponent(
+        `Namaste VedNidan Healthcare Solutions,\nInquiry ID: ${data.inquiry.id}\nName: ${contactName}\nHospital/Firm: ${organizationName}\nMobile: ${phone} | City: ${city}\nService Required: ${service}\nDetails: ${requirements || 'Consultation requested'}`
+      )}`;
+      const autoMsg = data.whatsappDispatched
+        ? 'WhatsApp alert has been dispatched automatically to Admin Desk (+91 80001 08726).'
+        : 'Your details have been saved on the Admin Desk. Click below to also message directly on WhatsApp (+91 80001 08726).';
 
       const successBox = document.getElementById('b2b-success-box');
       if (successBox) {
@@ -235,10 +237,10 @@ const B2BConsultancy = {
             <div>
               <h4 style="margin:0 0 4px;color:#0d3b26;">Consultation Request Submitted (#${data.inquiry.id})</h4>
               <p style="margin:0 0 12px;font-size:13px;color:#334155;">
-                Your details have been sent directly to the <strong>VedNidan Healthcare Solutions Owner &amp; Admin Desk</strong>. Our team will contact you shortly on <strong>${phone}</strong>.
+                ${autoMsg} Our team will contact you shortly on <strong>${phone}</strong>.
               </p>
               <a href="${waUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;background:#16a34a;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:700;">
-                <i class="ri-whatsapp-line"></i> Also Send Directly on WhatsApp (+91 80001 08726)
+                <i class="ri-whatsapp-line"></i> Send Inquiry on Admin WhatsApp (+91 80001 08726)
               </a>
             </div>
           </div>

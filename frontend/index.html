@@ -95,8 +95,8 @@
           <div class="hero-ctas" style="flex-wrap:wrap;gap:10px;">
             <button class="btn-primary" id="hero-consult-btn">Consult Vednidan AI <i class="ri-arrow-right-line"></i></button>
             <button class="btn-secondary" id="hero-upload-btn">Upload Prescription</button>
+            <button class="btn-secondary" id="hero-b2b-btn" onclick="App.navigateTo('b2b-page')" style="border-color:rgba(253,230,138,0.65);color:#fde68a;"><i class="ri-hospital-line"></i> Hospital &amp; B2B</button>
             <button class="btn-secondary" onclick="document.getElementById('home-naadi-quiz')?.scrollIntoView({behavior:'smooth'})" style="border-color:rgba(255,255,255,0.55);color:#ffffff;"><i class="ri-heart-pulse-line" style="color:#fde68a;"></i> Naadi Parikshan</button>
-            <button class="btn-secondary" onclick="document.getElementById('home-b2b-solutions')?.scrollIntoView({behavior:'smooth'})" style="border-color:rgba(253,230,138,0.65);color:#fde68a;"><i class="ri-hospital-line"></i> Hospital &amp; B2B</button>
           </div>
         </div>
         <div class="hero-image-panel">
@@ -108,6 +108,9 @@
           </div>
         </div>
       </div>
+
+      <!-- Circular Product Showcase, Bestsellers & Seasonal Offers Carousel -->
+      <div id="home-circular-carousel" class="vn-circular-carousel"></div>
 
       <!-- Categories Navigation & Medicine Search -->
       <div class="section-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
@@ -404,9 +407,12 @@
           </div>
         </div>
       </div>
+    </section>
 
+    <!-- 1B. DEDICATED B2B INSTITUTIONAL & HOSPITAL CONSULTANCY PAGE -->
+    <section id="b2b-page" class="page-section fade-in">
       <!-- 🏥 B2B INSTITUTIONAL & HOSPITAL CONSULTANCY DIVISION (VEDNIDAN HEALTHCARE SOLUTIONS) -->
-      <div id="home-b2b-solutions" style="margin: 56px 0 36px;">
+      <div id="home-b2b-solutions" style="margin: 12px 0 36px;">
         <div class="b2b-hero">
           <div>
             <div class="b2b-hero-badge"><i class="ri-building-2-line"></i> B2B INSTITUTIONAL &amp; HOSPITAL CONSULTANCY DIVISION</div>
@@ -639,6 +645,16 @@
               <i class="ri-image-line"></i> Load Sample Prescription Slip
             </span>
           </div>
+
+          <div style="margin-top:18px;padding:14px 16px;border-radius:12px;background:linear-gradient(135deg,#f0fdf4,#fffbeb);border:1.5px solid #bbf7d0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:13px;font-weight:800;color:#0d3b26;"><i class="ri-hospital-line" style="color:#16a34a;"></i> Hospital Growth, NABH &amp; B2B Desk</div>
+              <div style="font-size:12px;color:#475569;">Looking for institutional consultancy, TPA/GIC empanelment or E-Aushadhi support?</div>
+            </div>
+            <button type="button" class="btn-primary" onclick="App.navigateTo('b2b-page')" style="padding:8px 14px;font-size:12px;border-radius:8px;white-space:nowrap;">
+              Open Hospital &amp; B2B Portal <i class="ri-arrow-right-line"></i>
+            </button>
+          </div>
         </div>
 
         <!-- Scanning Progress & Results Panel -->
@@ -766,6 +782,20 @@
                   <input type="email" placeholder="patient@email.com" class="booking-input" id="booking-patient-email" required>
                 </div>
               </div>
+
+              <div class="booking-input-row">
+                <div class="booking-input-group">
+                  <label class="auth-label">WhatsApp / Mobile Number (For Call Alerts)</label>
+                  <input type="tel" placeholder="10-digit WhatsApp mobile number" class="booking-input" id="booking-patient-phone">
+                </div>
+                <div class="booking-input-group">
+                  <label class="auth-label">Promo Code (Optional)</label>
+                  <div style="display:flex;gap:8px;">
+                    <input type="text" placeholder="e.g. DOCSAVE20" class="booking-input" id="booking-promo-input" style="flex:1;text-transform:uppercase;">
+                    <button type="button" class="btn-secondary" onclick="Booking.applyPromoCode()" style="padding:8px 14px;font-size:12px;white-space:nowrap;">Apply</button>
+                  </div>
+                </div>
+              </div>
               
               <div class="booking-input-group">
                 <label class="auth-label">Reason for Consultation / Symptoms</label>
@@ -826,6 +856,20 @@
                 </div>
               </div>
 
+              <div class="therapy-input-row">
+                <div class="therapy-input-group">
+                  <label class="auth-label">WhatsApp / Mobile Number (For Live Location &amp; Alerts)</label>
+                  <input type="tel" placeholder="10-digit WhatsApp mobile number" class="therapy-input" id="therapy-patient-phone">
+                </div>
+                <div class="therapy-input-group">
+                  <label class="auth-label">Promo Code (Optional)</label>
+                  <div style="display:flex;gap:8px;">
+                    <input type="text" placeholder="e.g. THERAPY15" class="therapy-input" id="therapy-promo-input" style="flex:1;text-transform:uppercase;">
+                    <button type="button" class="btn-secondary" onclick="TherapistBooking.applyPromoCode()" style="padding:8px 14px;font-size:12px;white-space:nowrap;">Apply</button>
+                  </div>
+                </div>
+              </div>
+
               <!-- Multi-Therapy Checklist with Per-Therapy Prices -->
               <div class="therapy-input-group">
                 <label class="auth-label">Select Therapies (Choose one or multiple — per-therapy pricing shown)</label>
@@ -870,7 +914,7 @@
         <!-- Address Form -->
         <div class="checkout-form-card">
           <h3 class="checkout-title"><i class="ri-truck-line"></i> Shipping & Delivery Details</h3>
-          <form class="checkout-form-fields" id="checkout-shipping-form" onsubmit="Cart.openPaymentModal(); return false;">
+          <form class="checkout-form-fields" id="checkout-shipping-form" onsubmit="return false;">
             
             <div class="checkout-input-row">
               <div class="checkout-input-group">
@@ -910,7 +954,7 @@
               </div>
             </div>
 
-            <button type="button" class="btn-primary checkout-place-btn" id="checkout-submit-order-btn" onclick="Cart.openPaymentModal();">
+            <button type="button" class="btn-primary checkout-place-btn" id="checkout-submit-order-btn">
               <i class="ri-checkbox-circle-line"></i> Confirm & Place Order
             </button>
           </form>
@@ -1030,45 +1074,60 @@
           <div id="track-doctor-consult-panel" style="display: none; text-align: center; padding: 20px 0;">
             <div style="background-color: var(--background); border-radius: 8px; padding: 24px; margin-bottom: 20px; border: 1px solid var(--accent);">
               <h4 style="margin-bottom: 10px; font-size: 18px;"><i class="ri-nurse-line" style="color: var(--primary);"></i> <span id="track-doc-name-label">-</span></h4>
-              <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.5;">Your online diagnostic consultation is scheduled. Click below to join Jitsi voice & video room once the doctor initiates the session.</p>
+              <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.5;">Your online diagnostic consultation is scheduled on Google Meet. Click below once the doctor shares the session link.</p>
               
-              <!-- Join Video Call Room Frame Button -->
+              <!-- Join Google Meet Room Button -->
               <div id="join-video-call-box">
-                <button class="btn-primary" id="btn-patient-join-call" style="display: flex; align-items: center; gap: 8px; margin: 0 auto;" disabled><i class="ri-video-on-line"></i> Join Live Video consultation</button>
-                <p id="patient-call-wait-message" style="font-size: 11px; color: var(--text-muted); margin-top: 10px;"><span class="pulse-dot" style="display:inline-block; width:6px; height:6px; background-color:var(--text-muted); border-radius:50%; margin-right:4px;"></span> Waiting for doctor to initiate room call...</p>
+                <button class="btn-primary" id="btn-patient-join-call" style="display: inline-flex; align-items: center; gap: 8px; margin: 0 auto;" disabled><i class="ri-video-on-line"></i> Join Google Meet Consultation</button>
+                <p id="patient-call-wait-message" style="font-size: 11px; color: var(--text-muted); margin-top: 10px;"><span class="pulse-dot" style="display:inline-block; width:6px; height:6px; background-color:var(--text-muted); border-radius:50%; margin-right:4px;"></span> Waiting for doctor to share Google Meet link...</p>
               </div>
             </div>
 
             <!-- Prescription Outcome Card -->
             <div id="patient-prescription-box" style="display: none; background-color: var(--accent); border-radius: 8px; padding: 20px; text-align: left; border: 1px solid rgba(10, 77, 60, 0.08);">
-              <h4 style="color: var(--primary-dark); margin-bottom: 12px; font-size: 16px;"><i class="ri-file-list-3-line"></i> Doctor's Prescription & Diagnostic Report</h4>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                <h4 style="color: var(--primary-dark); margin: 0; font-size: 16px;"><i class="ri-file-list-3-line"></i> Doctor's Official Prescription &amp; Diagnostic Report</h4>
+                <button type="button" id="btn-patient-download-rx-pdf" class="btn-primary" style="padding:8px 14px;font-size:12px;border-radius:8px;">
+                  <i class="ri-file-download-line"></i> Download Official VedNidan Rx PDF
+                </button>
+              </div>
               <div id="patient-prescription-content" style="font-size: 13px; color: var(--text-primary); line-height: 1.6; white-space: pre-line; background: var(--surface); padding: 16px; border-radius: 6px; border: 1px solid var(--accent);"></div>
             </div>
           </div>
 
           <!-- Therapist Home visit dispatch timeline -->
           <div id="track-therapist-visit-panel" style="display: none;">
-            <div class="tracking-progress-timeline" style="display: flex; justify-content: space-between; position: relative; margin: 40px 0 40px; padding: 0 10px;">
+            <!-- Full Therapist Profile Card (Photo, Name, Cert ID, Experience, Contact, Therapies) -->
+            <div id="track-therapist-profile-card" style="display:none;background:linear-gradient(135deg,#f0fdfa,#ffffff);border:1.5px solid #99f6e4;border-radius:14px;padding:16px;margin-bottom:18px;"></div>
+
+            <!-- Live Location Tracking Box when Therapist is En Route -->
+            <div id="track-therapist-location-card" style="display:none;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:12px;padding:14px 16px;margin-bottom:18px;"></div>
+
+            <div class="tracking-progress-timeline" style="display: flex; justify-content: space-between; position: relative; margin: 28px 0 36px; padding: 0 10px;">
               <div class="progress-bar-line" style="position: absolute; top: 15px; left: 20px; right: 20px; height: 4px; background-color: var(--accent); z-index: 1;">
                 <div class="progress-bar-inner-fill" id="track-session-progress-fill-line" style="width: 0%; height: 100%; background-color: var(--primary); transition: width 0.5s ease-in-out;"></div>
               </div>
-              <div class="timeline-step active" id="step-session-pending" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 60px; text-align: center;">
+              <div class="timeline-step active" id="step-session-pending" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 58px; text-align: center;">
                 <div class="timeline-dot" style="width: 32px; height: 32px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--primary); display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 14px;"><i class="ri-clipboard-line"></i></div>
                 <span class="timeline-text" style="font-size: 11px; font-weight: 700; color: var(--text-primary);">Booked</span>
               </div>
-              <div class="timeline-step" id="step-session-enroute" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 60px; text-align: center;">
+              <div class="timeline-step" id="step-session-accepted" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 58px; text-align: center;">
+                <div class="timeline-dot" style="width: 32px; height: 32px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--text-muted); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;"><i class="ri-check-double-line"></i></div>
+                <span class="timeline-text" style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">Accepted</span>
+              </div>
+              <div class="timeline-step" id="step-session-enroute" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 58px; text-align: center;">
                 <div class="timeline-dot" style="width: 32px; height: 32px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--text-muted); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;"><i class="ri-bike-line"></i></div>
                 <span class="timeline-text" style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">En Route</span>
               </div>
-              <div class="timeline-step" id="step-session-arrived" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 60px; text-align: center;">
+              <div class="timeline-step" id="step-session-arrived" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 58px; text-align: center;">
                 <div class="timeline-dot" style="width: 32px; height: 32px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--text-muted); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;"><i class="ri-map-pin-user-line"></i></div>
                 <span class="timeline-text" style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">Arrived</span>
               </div>
-              <div class="timeline-step" id="step-session-inprogress" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 60px; text-align: center;">
+              <div class="timeline-step" id="step-session-inprogress" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 58px; text-align: center;">
                 <div class="timeline-dot" style="width: 32px; height: 32px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--text-muted); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;"><i class="ri-pulse-line"></i></div>
                 <span class="timeline-text" style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">Treatment</span>
               </div>
-              <div class="timeline-step" id="step-session-completed" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 60px; text-align: center;">
+              <div class="timeline-step" id="step-session-completed" style="display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; width: 58px; text-align: center;">
                 <div class="timeline-dot" style="width: 32px; height: 32px; border-radius: 50%; background-color: var(--surface); border: 2px solid var(--text-muted); display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 14px;"><i class="ri-checkbox-circle-line"></i></div>
                 <span class="timeline-text" style="font-size: 11px; font-weight: 600; color: var(--text-secondary);">Finished</span>
               </div>
@@ -1223,8 +1282,8 @@
   </div>
 
   <!-- ======== VEDNIDAN UPI DIRECT PAYMENT MODAL ======== -->
-  <div id="payment-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 999999; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); opacity: 1 !important; visibility: visible !important;">
-    <div class="payment-modal" style="background: white; border-radius: 14px; width: 560px; max-width: 95%; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
+  <div id="payment-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 999999; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); opacity: 1 !important; visibility: visible !important; overflow-y: auto; padding: 16px;">
+    <div class="payment-modal" style="background: white; border-radius: 14px; width: 560px; max-width: 95%; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
       
       <!-- Razorpay Header -->
       <div style="background: linear-gradient(135deg, #0c2340 0%, #173860 100%); color: white; padding: 18px 24px; position: relative; display: flex; justify-content: space-between; align-items: center;">
@@ -1288,10 +1347,18 @@
             <!-- Dynamic QR Code renders here via QRCode.js -->
             <div id="upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 160px; min-height: 160px; vertical-align: top;"></div>
 
-            <!-- UPI ID display -->
-            <div style="background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 14px; display: inline-block; margin-bottom: 10px;">
-              <div style="font-size: 10px; color: #64748b; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;">Pay To UPI ID</div>
-              <div id="upi-id-display" style="font-size: 14px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px; font-family: monospace;">Loading...</div>
+            <!-- UPI ID display + Copy & App Launch -->
+            <div style="background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center;">
+              <div style="text-align: left;">
+                <div style="font-size: 10px; color: #64748b; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;">Pay To UPI ID</div>
+                <div id="upi-id-display" style="font-size: 14px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px; font-family: monospace;">Loading...</div>
+              </div>
+              <button type="button" onclick="Cart.copyUpiId()" style="background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                <i class="ri-file-copy-line"></i> Copy
+              </button>
+              <a id="cart-upi-app-link" href="#" style="background: #0f172a; color: white; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                <i class="ri-smartphone-line"></i> Open UPI App
+              </a>
             </div>
 
             <!-- App Logos -->
@@ -1304,12 +1371,14 @@
             </div>
 
             <div style="font-size: 11px; color: #64748b;">
-              <i class="ri-information-line"></i> Scan QR &rarr; Amount auto-fills &rarr; Enter UPI PIN &rarr; Done &#10003;
+              <i class="ri-information-line"></i> Scan QR or pay via UPI ID &rarr; Enter PIN &rarr; Click Confirm Order below
             </div>
           </div>
 
+          <div id="cart-pay-error-banner" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; margin-bottom: 10px;"></div>
+
           <!-- 'I Have Paid' Confirm Button -->
-          <button type="button" onclick="Cart.confirmUpiPayment()" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 4px 14px rgba(22,163,74,0.35); letter-spacing: 0.3px;">
+          <button type="button" id="cart-confirm-upi-btn" onclick="Cart.confirmUpiPayment()" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 4px 14px rgba(22,163,74,0.35); letter-spacing: 0.3px;">
             <i class="ri-checkbox-circle-fill" style="font-size: 20px;"></i>
             I Have Paid &mdash; Confirm Order
           </button>
@@ -1407,9 +1476,9 @@
     </div>
   </div>
 
-  <!-- ======== CONSULTATION & THERAPY BOOKING PAYMENT MODAL (DIRECT UPI QR) ======== -->
-  <div id="booking-payment-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 999999; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); opacity: 1 !important; visibility: visible !important;">
-    <div style="background: white; border-radius: 14px; width: 540px; max-width: 95%; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
+  <!-- ======== CONSULTATION & THERAPY BOOKING PAYMENT MODAL (UPI / CARD / NETBANKING / PAY AT CLINIC) ======== -->
+  <div id="booking-payment-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 999999; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); opacity: 1 !important; visibility: visible !important; overflow-y: auto; padding: 16px;">
+    <div style="background: white; border-radius: 14px; width: 550px; max-width: 95%; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
       
       <!-- Modal Header -->
       <div style="background: linear-gradient(135deg, #0c2340 0%, #173860 100%); color: white; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center;">
@@ -1417,7 +1486,7 @@
           <img src="assets/vednidan-logo-transparent.png" alt="VedNidan" style="width: 44px; height: 44px; object-fit: contain; border-radius: 50%; background: white; padding: 2px; flex-shrink: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
           <div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="background: #16a34a; color: white; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.5px;">UPI DIRECT</span>
+              <span style="background: #16a34a; color: white; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.5px;">SECURE PAY</span>
               <span id="bk-pay-modal-title" style="font-size: 13px; opacity: 0.9; font-weight: 600;">Appointment Fee</span>
             </div>
             <div style="display: flex; align-items: baseline; gap: 8px; margin-top: 4px;">
@@ -1433,7 +1502,7 @@
 
       <!-- Trust Badges -->
       <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 8px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b;">
-        <span><i class="ri-shield-check-fill" style="color: #16a34a; vertical-align: middle;"></i> Direct UPI &bull; Slot Allocated Upon Payment</span>
+        <span><i class="ri-shield-check-fill" style="color: #16a34a; vertical-align: middle;"></i> Zero Gateway Fees &bull; Instant Slot Confirmation</span>
         <span><i class="ri-lock-2-line" style="vertical-align: middle;"></i> 100% Certified Practitioner</span>
       </div>
 
@@ -1446,43 +1515,138 @@
           <div id="bk-pay-summary-line2" style="color: #64748b;">Date &amp; Time Slot</div>
         </div>
 
-        <!-- QR Code Section -->
-        <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 12px; padding: 16px; margin-bottom: 14px; text-align: center;">
-          <div style="font-size: 13px; font-weight: 800; color: #15803d; margin-bottom: 2px;">
-            <i class="ri-qr-code-line"></i> Scan &amp; Pay &mdash; Auto-fills &#x20B9;<span id="bk-pay-qr-amount-text">499</span>
-          </div>
-          <div style="font-size: 11px; color: #4b5563; margin-bottom: 12px;">Payment goes directly to VedNidan Healthcare bank account</div>
+        <!-- Inline Error Banner (only shown if API/slot check fails) -->
+        <div id="bk-pay-error-banner" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; margin-bottom: 12px;"></div>
 
-          <!-- Dynamic QR Code Container -->
-          <div id="bk-upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 150px; min-height: 150px; vertical-align: top;"></div>
-
-          <!-- UPI ID Display -->
-          <div style="background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 6px 14px; display: inline-block; margin-bottom: 10px;">
-            <div style="font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase;">Pay To UPI ID</div>
-            <div id="bk-upi-id-display" style="font-size: 13px; font-weight: 800; color: #0f172a; font-family: monospace;">vednidan@upi</div>
-          </div>
-
-          <!-- Supported UPI App Logos -->
-          <div style="display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 8px;">
-            <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #4285F4;">G Pay</span>
-            <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #5f259f;">PhonePe</span>
-            <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #00b9f5;">Paytm</span>
-            <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #00796b;">BHIM</span>
-            <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #e63946;">CRED</span>
-          </div>
-
-          <div style="font-size: 11px; color: #64748b;">
-            <i class="ri-information-line"></i> Open UPI App &rarr; Scan QR &rarr; Enter PIN &rarr; Click confirm button below
-          </div>
+        <!-- Payment Mode Tabs -->
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px;">
+          <button type="button" class="bk-pay-tab-btn" id="bk-tab-upi" onclick="BookingPaymentModal.switchTab('upi')" style="padding: 10px 4px; border: 2px solid #16a34a; border-radius: 8px; background: #f0fdf4; cursor: pointer; text-align: center;">
+            <i class="ri-qr-code-line" style="font-size: 19px; color: #16a34a; display: block; margin-bottom: 3px;"></i>
+            <span style="font-size: 11px; font-weight: 700; color: #0f172a; display: block;">UPI / QR</span>
+          </button>
+          <button type="button" class="bk-pay-tab-btn" id="bk-tab-card" onclick="BookingPaymentModal.switchTab('card')" style="padding: 10px 4px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center;">
+            <i class="ri-bank-card-line" style="font-size: 19px; color: #64748b; display: block; margin-bottom: 3px;"></i>
+            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Card</span>
+          </button>
+          <button type="button" class="bk-pay-tab-btn" id="bk-tab-net" onclick="BookingPaymentModal.switchTab('net')" style="padding: 10px 4px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center;">
+            <i class="ri-bank-line" style="font-size: 19px; color: #64748b; display: block; margin-bottom: 3px;"></i>
+            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Net Banking</span>
+          </button>
+          <button type="button" class="bk-pay-tab-btn" id="bk-tab-clinic" onclick="BookingPaymentModal.switchTab('clinic')" style="padding: 10px 4px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center;">
+            <i class="ri-hospital-line" style="font-size: 19px; color: #64748b; display: block; margin-bottom: 3px;"></i>
+            <span id="bk-tab-clinic-label" style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Pay at Clinic</span>
+          </button>
         </div>
 
-        <!-- Confirm Button -->
-        <button type="button" id="bk-confirm-pay-btn" onclick="BookingPaymentModal.onPaidClicked()" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(22,163,74,0.35);">
-          <i class="ri-checkbox-circle-fill" style="font-size: 19px;"></i>
-          I Have Paid &mdash; Confirm Booking
-        </button>
+        <!-- TAB 1: UPI QR & Direct App -->
+        <div id="bk-content-upi" class="bk-pay-tab-content" style="display: block;">
+          <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 12px; padding: 16px; margin-bottom: 14px; text-align: center;">
+            <div style="font-size: 13px; font-weight: 800; color: #15803d; margin-bottom: 2px;">
+              <i class="ri-qr-code-line"></i> Scan &amp; Pay &mdash; &#x20B9;<span id="bk-pay-qr-amount-text">499</span>
+            </div>
+            <div style="font-size: 11px; color: #4b5563; margin-bottom: 12px;">Payment goes directly to VedNidan Healthcare account</div>
 
-        <button type="button" onclick="BookingPaymentModal.close(false)" style="width: 100%; background: transparent; border: 1px solid #cbd5e1; color: #64748b; padding: 9px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 8px;">
+            <!-- Dynamic QR Code Container -->
+            <div id="bk-upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 150px; min-height: 150px; vertical-align: top;"></div>
+
+            <!-- UPI ID Display + Copy + Open App -->
+            <div style="background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center;">
+              <div style="text-align: left;">
+                <div style="font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase;">Pay To UPI ID</div>
+                <div id="bk-upi-id-display" style="font-size: 13px; font-weight: 800; color: #0f172a; font-family: monospace;">9772915042icici@ybl</div>
+              </div>
+              <button type="button" onclick="BookingPaymentModal.copyUpiId()" style="background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                <i class="ri-file-copy-line"></i> Copy
+              </button>
+              <a id="bk-upi-app-link" href="#" style="background: #0f172a; color: white; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                <i class="ri-smartphone-line"></i> Open UPI App
+              </a>
+            </div>
+
+            <!-- Supported UPI App Logos -->
+            <div style="display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 8px;">
+              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #4285F4;">G Pay</span>
+              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #5f259f;">PhonePe</span>
+              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #00b9f5;">Paytm</span>
+              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #00796b;">BHIM</span>
+              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #e63946;">CRED</span>
+            </div>
+
+            <div style="font-size: 11px; color: #64748b;">
+              <i class="ri-information-line"></i> Pay via QR or UPI ID &rarr; Click Confirm Booking below
+            </div>
+          </div>
+
+          <button type="button" id="bk-confirm-pay-btn" onclick="BookingPaymentModal.onPaidClicked('UPI Direct')" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(22,163,74,0.35);">
+            <i class="ri-checkbox-circle-fill" style="font-size: 19px;"></i>
+            I Have Paid &mdash; Confirm Booking
+          </button>
+        </div>
+
+        <!-- TAB 2: Card -->
+        <div id="bk-content-card" class="bk-pay-tab-content" style="display: none;">
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <label style="font-size: 12px; font-weight: 700; color: #334155;">Card Details (Credit / Debit)</label>
+              <button type="button" onclick="BookingPaymentModal.fillDemoCard()" style="background: #e2e8f0; border: none; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; color: #1e293b; cursor: pointer;">
+                ⚡ Fill Test Card
+              </button>
+            </div>
+            <div style="margin-bottom: 10px;">
+              <input type="text" id="bk-card-number-input" placeholder="Card Number (4532 0000 0000 0000)" maxlength="19" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-family: monospace;">
+            </div>
+            <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px;">
+              <input type="text" id="bk-card-name-input" placeholder="Cardholder Name" style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px;">
+              <input type="text" id="bk-card-exp-input" placeholder="MM/YY" maxlength="5" style="padding: 10px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; text-align: center; font-family: monospace;">
+              <input type="password" id="bk-card-cvv-input" placeholder="CVV" maxlength="3" style="padding: 10px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; text-align: center; font-family: monospace;">
+            </div>
+          </div>
+          <button type="button" id="bk-confirm-card-btn" onclick="BookingPaymentModal.onPaidClicked('Card')" style="width: 100%; background: #2b84ea; color: white; border: none; padding: 13px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <i class="ri-lock-line"></i> Pay &amp; Confirm Booking via Card
+          </button>
+        </div>
+
+        <!-- TAB 3: Net Banking -->
+        <div id="bk-content-net" class="bk-pay-tab-content" style="display: none;">
+          <div style="font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 10px;">Select Your Bank</div>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px;">
+            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
+              <input type="radio" name="bk_selected_bank" value="State Bank of India" checked style="margin-right: 4px;"> SBI
+            </label>
+            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
+              <input type="radio" name="bk_selected_bank" value="HDFC Bank" style="margin-right: 4px;"> HDFC
+            </label>
+            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
+              <input type="radio" name="bk_selected_bank" value="ICICI Bank" style="margin-right: 4px;"> ICICI
+            </label>
+            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
+              <input type="radio" name="bk_selected_bank" value="Axis Bank" style="margin-right: 4px;"> Axis
+            </label>
+            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
+              <input type="radio" name="bk_selected_bank" value="Kotak Bank" style="margin-right: 4px;"> Kotak
+            </label>
+            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
+              <input type="radio" name="bk_selected_bank" value="Punjab National Bank" style="margin-right: 4px;"> PNB
+            </label>
+          </div>
+          <button type="button" id="bk-confirm-net-btn" onclick="BookingPaymentModal.onPaidClicked('Net Banking')" style="width: 100%; background: #2b84ea; color: white; border: none; padding: 13px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <i class="ri-bank-line"></i> Pay &amp; Confirm via Net Banking
+          </button>
+        </div>
+
+        <!-- TAB 4: Pay at Clinic / On Visit -->
+        <div id="bk-content-clinic" class="bk-pay-tab-content" style="display: none;">
+          <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px; margin-bottom: 14px; text-align: center;">
+            <i class="ri-hand-coin-line" style="font-size: 32px; color: #16a34a;"></i>
+            <div style="font-size: 14px; font-weight: 700; color: #15803d; margin-top: 6px;">Pay in Person (Cash or UPI)</div>
+            <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">Reserve your appointment slot now and pay directly at consultation / therapist visit.</div>
+          </div>
+          <button type="button" id="bk-confirm-clinic-btn" onclick="BookingPaymentModal.onPaidClicked('Pay at Clinic')" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <i class="ri-calendar-check-line"></i> Reserve Slot &amp; Pay Later
+          </button>
+        </div>
+
+        <button type="button" onclick="BookingPaymentModal.close(false)" style="width: 100%; background: transparent; border: 1px solid #cbd5e1; color: #64748b; padding: 9px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 10px;">
           Cancel &amp; Do Not Book
         </button>
       </div>
@@ -1652,7 +1816,7 @@
           <li><a href="#" onclick="App.navigateTo('shop-page'); return false;">Shop Remedies</a></li>
           <li><a href="#" onclick="App.navigateTo('doctor-page'); return false;">Vednidan AI Consult</a></li>
           <li><a href="#" onclick="App.scrollToHomeSection('home-naadi-quiz'); return false;">Naadi Parikshan Quiz</a></li>
-          <li><a href="#" onclick="App.scrollToHomeSection('home-b2b-solutions'); return false;">Hospital &amp; B2B Solutions</a></li>
+          <li><a href="#" onclick="App.navigateTo('b2b-page'); return false;">Hospital &amp; B2B Solutions</a></li>
           <li><a href="#" onclick="App.navigateTo('reader-page'); return false;">Upload Prescription</a></li>
           <li><a href="#" onclick="switchUnifiedBookingTab('doctor'); return false;">Book Doctor</a></li>
           <li><a href="#" onclick="switchUnifiedBookingTab('therapist'); return false;">Book Therapist</a></li>
@@ -1877,17 +2041,19 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- Modular Frontend Scripts -->
-  <script src="js/api.js?v=20261211_02"></script>
+  <script src="js/api.js?v=20261211_03"></script>
   <script src="js/shop.js?v=20261130_08"></script>
-  <script src="js/cart.js?v=20261211_02"></script>
-  <script src="js/booking-payment.js?v=20261211_01"></script>
+  <script src="js/carousel.js?v=20261212_01"></script>
+  <script src="js/rx-pdf.js?v=20261212_01"></script>
+  <script src="js/cart.js?v=20261212_01"></script>
+  <script src="js/booking-payment.js?v=20261211_03"></script>
   <script src="js/doctor.js?v=20261211_02"></script>
   <script src="js/reader.js?v=20261130_08"></script>
-  <script src="js/auth.js?v=20261205_01"></script>
-  <script src="js/booking.js?v=20261211_01"></script>
-  <script src="js/therapist-booking.js?v=20261211_01"></script>
-  <script src="js/tracking.js?v=20261122_01"></script>
-  <script src="js/naadi-b2b.js?v=20261130_08"></script>
-  <script src="js/app.js?v=20261130_08"></script>
+  <script src="js/auth.js?v=20261212_01"></script>
+  <script src="js/booking.js?v=20261212_01"></script>
+  <script src="js/therapist-booking.js?v=20261212_01"></script>
+  <script src="js/tracking.js?v=20261212_01"></script>
+  <script src="js/naadi-b2b.js?v=20261212_01"></script>
+  <script src="js/app.js?v=20261212_01"></script>
 </body>
 </html>

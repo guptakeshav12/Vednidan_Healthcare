@@ -6,7 +6,7 @@
 // To set your UPI ID: replace 'YOUR_UPI_ID@bank' with your actual
 // UPI VPA e.g. 'vednidan@icici' or '9876543210@paytm'
 // ================================================================
-const COMPANY_UPI_ID   = '9772915042icici@ybl';          // <--- CHANGE THIS to your real UPI VPA
+let COMPANY_UPI_ID   = '9772915042icici@ybl';          // Synced dynamically from /api/admin/public-config
 const COMPANY_UPI_NAME = 'VedNidan Healthcare';   // Merchant name shown in UPI app
 // ================================================================
 
@@ -15,6 +15,9 @@ const Cart = {
   appliedCoupon: null,
   discountPercentage: 0,
   shippingCost: 40,
+  _isPlacingOrder: false,
+  _successMode: 'order',
+  _lastSuccessBookingId: null,
 
   init() {
     this.loadFromStorage();
@@ -76,14 +79,16 @@ const Cart = {
       });
     }
 
-    // OK success checkout button
+    // OK success checkout / done button
     const successBtn = document.getElementById('success-close-btn');
     if (successBtn) {
       successBtn.addEventListener('click', () => {
         document.getElementById('checkout-success-overlay').classList.remove('active');
-        this.clearCart();
-        if (typeof App !== 'undefined' && App.navigateTo) {
-          App.navigateTo('shop-page');
+        if (this._successMode === 'order') {
+          this.clearCart();
+          if (typeof App !== 'undefined' && App.navigateTo) {
+            App.navigateTo('shop-page');
+          }
         }
       });
     }
@@ -92,6 +97,7 @@ const Cart = {
     const payCloseBtn = document.getElementById('payment-close-btn');
     if (payCloseBtn) {
       payCloseBtn.addEventListener('click', () => {
+        if (this._isPlacingOrder) return;
         document.getElementById('payment-modal-backdrop').style.display = 'none';
       });
     }
@@ -100,7 +106,21 @@ const Cart = {
     if (trackBtn) {
       trackBtn.addEventListener('click', () => {
         document.getElementById('checkout-success-overlay').classList.remove('active');
-        document.getElementById('delivery-modal-backdrop').style.display = 'flex';
+        if (this._successMode === 'order') {
+          this.clearCart();
+          document.getElementById('delivery-modal-backdrop').style.display = 'flex';
+        } else if (this._lastSuccessBookingId && typeof App !== 'undefined' && App.navigateTo) {
+          App.navigateTo('track-page');
+          const sessionsTab = document.getElementById('track-sessions-tab');
+          if (sessionsTab) sessionsTab.click();
+          const trackInput = document.getElementById('tracking-input-id');
+          if (trackInput) {
+            trackInput.value = this._lastSuccessBookingId;
+            if (window.Tracking && typeof window.Tracking.executeTracking === 'function') {
+              window.Tracking.executeTracking();
+            }
+          }
+        }
       });
     }
 
@@ -208,7 +228,7 @@ const Cart = {
       return;
     }
 
-    const item = this.items.find(item => item.product.id === productId);
+    const item = this.items.find(item => String(item.product.id) === String(productId));
     if (item) {
       item.quantity = newQty;
       this.saveToStorage();
@@ -217,7 +237,7 @@ const Cart = {
   },
 
   removeItem(productId) {
-    const itemIndex = this.items.findIndex(item => item.product.id === productId);
+    const itemIndex = this.items.findIndex(item => String(item.product.id) === String(productId));
     if (itemIndex > -1) {
       const name = this.items[itemIndex].product.name;
       this.items.splice(itemIndex, 1);
@@ -244,30 +264,58 @@ const Cart = {
     this.render();
   },
 
-  applyPromoCode() {
+  async applyPromoCode(forcedCode = null) {
     const field = document.getElementById('coupon-field');
     const msgBox = document.getElementById('coupon-message-box');
-    if (!field || !msgBox) return;
 
-    const code = field.value.trim().toUpperCase();
+    const code = String(forcedCode !== null ? forcedCode : (field?.value || '')).trim().toUpperCase();
+    if (field && forcedCode !== null) field.value = code;
 
-    if (code === 'VEDNIDAN10') {
-      this.appliedCoupon = code;
-      this.discountPercentage = 10;
-      msgBox.className = 'coupon-alert success';
-      msgBox.textContent = '10% promo code applied successfully!';
-      showToast('10% discount applied!', 'success');
-      this.render();
-    } else if (code === '') {
+    if (code === '') {
       this.appliedCoupon = null;
       this.discountPercentage = 0;
-      msgBox.className = 'coupon-alert';
-      msgBox.textContent = '';
+      if (msgBox) {
+        msgBox.className = 'coupon-alert';
+        msgBox.textContent = '';
+      }
+      this.render();
+      return;
+    }
+
+    let validPct = null;
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/admin/promotions/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, scope: 'shop' })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.promo) {
+          validPct = Number(data.promo.discountPercent) || 10;
+        }
+      }
+    } catch {}
+
+    if (validPct === null && code === 'VEDNIDAN10') {
+      validPct = 10;
+    }
+
+    if (validPct !== null) {
+      this.appliedCoupon = code;
+      this.discountPercentage = validPct;
+      if (msgBox) {
+        msgBox.className = 'coupon-alert success';
+        msgBox.textContent = `${validPct}% promo code (${code}) applied successfully!`;
+      }
+      if (forcedCode === null) showToast(`${validPct}% discount applied!`, 'success');
       this.render();
     } else {
-      msgBox.className = 'coupon-alert error';
-      msgBox.textContent = 'Invalid promo code. Try VEDNIDAN10.';
-      showToast('Invalid promo code', 'error');
+      if (msgBox) {
+        msgBox.className = 'coupon-alert error';
+        msgBox.textContent = 'Invalid or expired promo code. Try VEDNIDAN10.';
+      }
+      showToast('Invalid or expired promo code', 'error');
     }
   },
 
@@ -312,12 +360,64 @@ const Cart = {
     if (typeof Auth !== 'undefined' && Auth.currentUser) {
       const nameInput = document.getElementById('checkout-name');
       const emailInput = document.getElementById('checkout-email');
-      if (nameInput) nameInput.value = Auth.currentUser.name;
-      if (emailInput) emailInput.value = Auth.currentUser.email;
+      const phoneInput = document.getElementById('checkout-phone');
+      if (nameInput && !nameInput.value) nameInput.value = Auth.currentUser.name || '';
+      if (emailInput && !emailInput.value) emailInput.value = Auth.currentUser.email || '';
+      if (phoneInput && !phoneInput.value && Auth.currentUser.phone) phoneInput.value = Auth.currentUser.phone;
     }
   },
 
-  openPaymentModal() {
+  normalizePhoneNumber(rawPhone) {
+    const digits = String(rawPhone || '').replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+    if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+    return digits;
+  },
+
+  setSuccessOverlayMode(mode = 'order', refId = null) {
+    this._successMode = mode;
+    this._lastSuccessBookingId = refId;
+    const invBtn = document.getElementById('view-invoice-btn');
+    const trackBtn = document.getElementById('track-order-btn');
+    const closeBtn = document.getElementById('success-close-btn');
+
+    if (mode === 'order') {
+      if (invBtn) invBtn.style.display = 'inline-flex';
+      if (trackBtn) trackBtn.innerHTML = '<i class="ri-truck-line"></i> Track Delivery';
+      if (closeBtn) closeBtn.textContent = 'Continue Shopping';
+    } else {
+      if (invBtn) invBtn.style.display = 'none';
+      if (trackBtn) trackBtn.innerHTML = '<i class="ri-calendar-check-line"></i> Track Booking';
+      if (closeBtn) closeBtn.textContent = 'Done';
+    }
+  },
+
+  async syncMerchantUpiConfig() {
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/admin/public-config?t=${Date.now()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.upiId && String(data.upiId).includes('@')) {
+          COMPANY_UPI_ID = String(data.upiId).trim();
+        }
+      }
+    } catch (e) {}
+    return COMPANY_UPI_ID;
+  },
+
+  setCartPayError(msg) {
+    const banner = document.getElementById('cart-pay-error-banner');
+    if (!banner) return;
+    if (!msg) {
+      banner.style.display = 'none';
+      banner.textContent = '';
+    } else {
+      banner.style.display = 'block';
+      banner.textContent = msg;
+    }
+  },
+
+  async openPaymentModal() {
     // 1. Validate all delivery fields cleanly with clear user feedback
     const nameEl = document.getElementById('checkout-name');
     const emailEl = document.getElementById('checkout-email');
@@ -327,6 +427,7 @@ const Cart = {
     const zipEl = document.getElementById('checkout-zip');
     const phoneEl = document.getElementById('checkout-phone');
 
+    const cleanPhone = this.normalizePhoneNumber(phoneEl?.value);
     const fields = [
       { el: nameEl, name: 'Full Name', valid: nameEl && nameEl.value.trim().length >= 2, msg: 'Please enter your full name (minimum 2 characters).' },
       { el: emailEl, name: 'Email Address', valid: emailEl && /^\S+@\S+\.\S+$/.test(emailEl.value.trim()), msg: 'Please enter a valid email address.' },
@@ -334,7 +435,7 @@ const Cart = {
       { el: cityEl, name: 'City', valid: cityEl && cityEl.value.trim().length >= 2, msg: 'Please enter your city.' },
       { el: stateEl, name: 'State', valid: stateEl && stateEl.value.trim().length >= 2, msg: 'Please enter your state.' },
       { el: zipEl, name: 'PIN Code', valid: zipEl && /^\d{6}$/.test(zipEl.value.trim()), msg: 'Please enter a valid 6-digit PIN code.' },
-      { el: phoneEl, name: 'Mobile Number', valid: phoneEl && /^[6-9]\d{9}$/.test(phoneEl.value.trim().replace(/\D/g, '')), msg: 'Please enter a valid 10-digit mobile number.' }
+      { el: phoneEl, name: 'Mobile Number', valid: /^[6-9]\d{9}$/.test(cleanPhone), msg: 'Please enter a valid 10-digit mobile number.' }
     ];
 
     // Reset styles
@@ -358,23 +459,20 @@ const Cart = {
         return;
       }
     }
+    if (phoneEl) phoneEl.value = cleanPhone;
 
     if (this.items.length === 0) {
       showToast('Cannot place order with an empty cart!', 'warning');
       return;
     }
 
+    this.setCartPayError('');
     const invoice = this.calculateInvoice();
     const amountEl = document.getElementById('payment-amount-display');
     if (amountEl) amountEl.textContent = `₹${invoice.total}`;
     
     // Reset view safely
     this.switchPayTab('upi');
-    // Generate dynamic UPI QR code with cart total
-    const qrAmt = invoice.total;
-    if (typeof QRCode !== 'undefined') {
-      this.generateUpiQr(qrAmt);
-    }
     const mainBody = document.getElementById('payment-main-body');
     if (mainBody) mainBody.style.display = 'block';
 
@@ -394,6 +492,9 @@ const Cart = {
       modal.style.opacity = '1';
       modal.style.visibility = 'visible';
     }
+
+    await this.syncMerchantUpiConfig();
+    this.generateUpiQr(invoice.total);
   },
 
   switchPayTab(tab) {
@@ -451,11 +552,16 @@ const Cart = {
       document.getElementById('payment-main-body').style.display = 'none';
       document.getElementById('payment-processing-state').style.display = 'block';
       document.getElementById('processing-status-text').textContent = 'Confirming Cash on Delivery Order...';
-      setTimeout(() => {
-        document.getElementById('payment-modal-backdrop').style.display = 'none';
-        showToast('Order Placed Successfully! (Pay ₹' + invoice.total + ' on Delivery)', 'success');
-        this.placeOrder();
-      }, 900);
+      setTimeout(async () => {
+        const ok = await this.placeOrder();
+        if (ok) {
+          document.getElementById('payment-modal-backdrop').style.display = 'none';
+          showToast('Order Placed Successfully! (Pay ₹' + invoice.total + ' on Delivery)', 'success');
+        } else {
+          document.getElementById('payment-processing-state').style.display = 'none';
+          document.getElementById('payment-main-body').style.display = 'block';
+        }
+      }, 600);
       return;
     }
 
@@ -471,49 +577,68 @@ const Cart = {
     }
 
     // For UPI / Net Banking
+    const bankName = document.querySelector('input[name="selected_bank"]:checked')?.value;
+    if (method === 'Net Banking' && bankName) {
+      this._lastPaymentMethod = `Net Banking (${bankName})`;
+    }
     const statusText = method === 'UPI' 
-      ? `Awaiting UPI authorization for ₹${invoice.total}...` 
-      : `Connecting to Bank Gateway...`;
+      ? `Verifying UPI authorization for ₹${invoice.total}...` 
+      : `Authorizing Net Banking for ₹${invoice.total}...`;
     document.getElementById('processing-status-text').textContent = statusText;
 
-    // Simulate authentic Gateway verification
-    setTimeout(() => {
-      document.getElementById('payment-modal-backdrop').style.display = 'none';
-      showToast(`${method} Payment of ₹${invoice.total} Verified Successfully! ✓`, 'success');
-      this.placeOrder();
-    }, 1800);
+    setTimeout(async () => {
+      const ok = await this.placeOrder();
+      if (ok) {
+        document.getElementById('payment-modal-backdrop').style.display = 'none';
+        showToast(`${this._lastPaymentMethod} Payment of ₹${invoice.total} Verified Successfully! ✓`, 'success');
+      } else {
+        document.getElementById('payment-processing-state').style.display = 'none';
+        document.getElementById('payment-main-body').style.display = 'block';
+      }
+    }, 900);
   },
 
-  // ================================================================
-  // UPI DIRECT PAYMENT METHODS
-  // ================================================================
+  async copyUpiId() {
+    const upiId = COMPANY_UPI_ID || '9772915042icici@ybl';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(upiId);
+      } else {
+        const tmp = document.createElement('input');
+        tmp.value = upiId;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
+      }
+      showToast(`UPI ID copied: ${upiId}`, 'success');
+    } catch (e) {
+      showToast(`Pay to UPI ID: ${upiId}`, 'info');
+    }
+  },
 
-  /**
-   * generateUpiQr(amount)
-   * Builds a UPI deep-link and renders a scannable QR code inside
-   * #upi-qr-container. Any UPI app (GPay, PhonePe, Paytm) auto-fills
-   * the merchant name and amount when scanned.
-   */
   generateUpiQr(amount) {
     const container = document.getElementById('upi-qr-container');
     const upiIdDisplay = document.getElementById('upi-id-display');
     const amountDisplay = document.getElementById('upi-qr-amount-display');
+    const appLink = document.getElementById('cart-upi-app-link');
 
     if (!container) return;
 
-    // Show current amount in QR header
+    const cleanAmt = Math.max(1, Number(amount) || 0).toFixed(2);
     if (amountDisplay) amountDisplay.textContent = amount;
-
-    // Show UPI ID to user
     if (upiIdDisplay) upiIdDisplay.textContent = COMPANY_UPI_ID;
 
-    // UPI deep-link format (supported by all major UPI apps)
-    const upiUrl = `upi://pay?pa=${encodeURIComponent(COMPANY_UPI_ID)}&pn=${encodeURIComponent(COMPANY_UPI_NAME)}&am=${amount}&cu=INR&tn=${encodeURIComponent('VedNidan Order Payment')}`;
+    const upiUrl = `upi://pay?pa=${encodeURIComponent(COMPANY_UPI_ID)}&pn=${encodeURIComponent(COMPANY_UPI_NAME)}&am=${cleanAmt}&cu=INR&tn=${encodeURIComponent('VedNidan Order')}`;
+    if (appLink) appLink.href = upiUrl;
 
-    // Clear previous QR
     container.innerHTML = '';
 
-    // Generate QR using QRCode.js
+    if (typeof QRCode === 'undefined') {
+      container.innerHTML = `<div style="color:#15803d; font-size:12px; padding:12px;">Pay directly to UPI ID:<br><strong>${COMPANY_UPI_ID}</strong></div>`;
+      return;
+    }
+
     try {
       new QRCode(container, {
         text: upiUrl,
@@ -524,29 +649,35 @@ const Cart = {
         correctLevel: QRCode.CorrectLevel.M
       });
     } catch (err) {
-      container.innerHTML = '<div style="color:#e74c3c; font-size:11px; padding:10px;">QR generation failed.<br>Please use UPI ID directly.</div>';
+      container.innerHTML = `<div style="color:#15803d; font-size:12px; padding:12px;">Pay directly to UPI ID:<br><strong>${COMPANY_UPI_ID}</strong></div>`;
       console.error('QRCode error:', err);
     }
   },
 
-  /**
-   * confirmUpiPayment()
-   * Called when customer clicks "I Have Paid — Confirm Order".
-   * Closes the modal and places the order.
-   */
-  confirmUpiPayment() {
+  async confirmUpiPayment() {
+    if (this._isPlacingOrder) return;
     this._lastPaymentMethod = 'UPI Direct';
+    this.setCartPayError('');
+
+    const confirmBtn = document.getElementById('cart-confirm-upi-btn');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Confirming Order...';
+    }
+
     const invoice = this.calculateInvoice();
+    const ok = await this.placeOrder();
 
-    // Close modal
-    const modal = document.getElementById('payment-modal-backdrop');
-    if (modal) modal.style.display = 'none';
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.innerHTML = '<i class="ri-checkbox-circle-fill" style="font-size: 20px;"></i> I Have Paid &mdash; Confirm Order';
+    }
 
-    // Show success toast
-    showToast(`✔ UPI Payment of ₹${invoice.total} confirmed! Order Placed.`, 'success');
-
-    // Place order in DB and show invoice
-    this.placeOrder();
+    if (ok) {
+      const modal = document.getElementById('payment-modal-backdrop');
+      if (modal) modal.style.display = 'none';
+      showToast(`✔ UPI Payment of ₹${invoice.total} confirmed! Order Placed.`, 'success');
+    }
   },
 
   submitOtp() {
@@ -559,33 +690,45 @@ const Cart = {
     document.getElementById('processing-spinner-box').style.display = 'block';
     document.getElementById('processing-status-text').textContent = 'Authorizing payment with Card Issuer...';
 
-    setTimeout(() => {
-      document.getElementById('payment-modal-backdrop').style.display = 'none';
-      showToast('Card Payment Authorized Successfully! ✓', 'success');
-      this.placeOrder();
-    }, 1200);
+    setTimeout(async () => {
+      const ok = await this.placeOrder();
+      if (ok) {
+        document.getElementById('payment-modal-backdrop').style.display = 'none';
+        showToast('Card Payment Authorized Successfully! ✓', 'success');
+      } else {
+        document.getElementById('payment-processing-state').style.display = 'none';
+        document.getElementById('payment-main-body').style.display = 'block';
+      }
+    }, 900);
   },
 
   async placeOrder() {
-    const name = document.getElementById('checkout-name').value;
-    const email = document.getElementById('checkout-email').value;
-    const address = document.getElementById('checkout-address').value;
-    const city = document.getElementById('checkout-city').value;
-    const state = document.getElementById('checkout-state').value;
-    const zip = document.getElementById('checkout-zip').value;
-    const phone = document.getElementById('checkout-phone').value;
+    if (this._isPlacingOrder) return false;
+    const name = document.getElementById('checkout-name').value.trim();
+    const email = document.getElementById('checkout-email').value.trim();
+    const address = document.getElementById('checkout-address').value.trim();
+    const city = document.getElementById('checkout-city').value.trim();
+    const state = document.getElementById('checkout-state').value.trim();
+    const zip = document.getElementById('checkout-zip').value.trim();
+    const phone = this.normalizePhoneNumber(document.getElementById('checkout-phone').value);
 
     if (this.items.length === 0) {
       showToast('Cannot place order with an empty cart!', 'warning');
-      return;
+      return false;
     }
 
+    this._isPlacingOrder = true;
+    this.setCartPayError('');
     const placeBtn = document.getElementById('checkout-submit-order-btn');
-    placeBtn.disabled = true;
-    placeBtn.innerHTML = `<i class="ri-loader-4-line ri-spin"></i> Placing order...`;
+    if (placeBtn) {
+      placeBtn.disabled = true;
+      placeBtn.innerHTML = `<i class="ri-loader-4-line ri-spin"></i> Placing order...`;
+    }
 
     try {
       const invoice = this.calculateInvoice();
+      const method = this._lastPaymentMethod || 'UPI Direct';
+      const isCod = method.toLowerCase().includes('cash');
       const orderData = {
         customerName: name,
         customerEmail: email,
@@ -594,12 +737,14 @@ const Cart = {
         shippingState: state,
         shippingZip: zip,
         shippingPhone: phone,
-        paymentMethod: this._lastPaymentMethod || 'Unknown',
+        paymentMethod: method,
+        paymentStatus: isCod ? 'Due on Delivery' : 'Paid',
+        paymentId: (isCod ? 'COD-ORD-' : 'PAY-ORD-') + Date.now(),
         items: this.items.map(item => ({
           id: item.product.id,
           name: item.product.name,
-          price: item.product.price,
-          quantity: item.quantity
+          price: Number(item.product.price) || 0,
+          quantity: Number(item.quantity) || 1
         })),
         subtotal: invoice.subtotal,
         discount: invoice.discountAmount,
@@ -613,27 +758,37 @@ const Cart = {
         body: JSON.stringify(orderData)
       });
 
-      if (!response.ok) throw new Error('Order submission failed');
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || 'Order submission failed');
+      }
 
       // Save last order info for invoice display
       this._lastOrderId = data.order.id;
       this._lastOrderData = orderData;
       this._lastInvoice = invoice;
 
-      placeBtn.disabled = false;
-      placeBtn.innerHTML = `<i class="ri-checkbox-circle-line"></i> Confirm & Place Order`;
+      if (placeBtn) {
+        placeBtn.disabled = false;
+        placeBtn.innerHTML = `<i class="ri-checkbox-circle-line"></i> Confirm & Place Order`;
+      }
+
+      this.setSuccessOverlayMode('order', data.order.id);
+      const overlay = document.getElementById('checkout-success-overlay');
+      const successTitle = overlay?.querySelector('.success-title');
+      if (successTitle) successTitle.textContent = 'Order Placed Successfully!';
 
       // Trigger success overlay
       const summaryText = document.getElementById('success-invoice-summary');
       if (summaryText) {
+        const statusBadge = isCod ? 'PAY ON DELIVERY' : 'PAID ✓';
         summaryText.innerHTML = `
           Order <strong style="color:var(--primary);">#VN-${data.order.id}</strong> placed for <strong>₹${invoice.total}</strong>.<br>
-          Payment Method: <strong>${this._lastPaymentMethod || 'UPI Direct'}</strong>. Status: <strong style="color:#27ae60;">PAID ✓</strong>.<br>
+          Payment Method: <strong>${method}</strong>. Status: <strong style="color:#27ae60;">${statusBadge}</strong>.<br>
           Estimated Delivery: <strong>2–3 business days</strong> by Delhivery Express.
         `;
       }
-      document.getElementById('checkout-success-overlay').classList.add('active');
+      overlay?.classList.add('active');
 
       // Instant Multi-Channel Notification Alert (SMS & Email simulation)
       setTimeout(() => {
@@ -665,13 +820,21 @@ const Cart = {
         setTimeout(() => {
           if (notifCard.parentElement) notifCard.remove();
         }, 8000);
-      }, 800);
+      }, 600);
 
+      return true;
     } catch (err) {
       console.error(err);
-      placeBtn.disabled = false;
-      placeBtn.innerHTML = `<i class="ri-checkbox-circle-line"></i> Confirm & Place Order`;
-      showToast('Error placing order. Please try again.', 'error');
+      const msg = err?.message || 'Error placing order. Please try again.';
+      this.setCartPayError(msg);
+      if (placeBtn) {
+        placeBtn.disabled = false;
+        placeBtn.innerHTML = `<i class="ri-checkbox-circle-line"></i> Confirm & Place Order`;
+      }
+      showToast(msg, 'error');
+      return false;
+    } finally {
+      this._isPlacingOrder = false;
     }
   },
 

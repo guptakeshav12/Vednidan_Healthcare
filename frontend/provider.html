@@ -19,8 +19,8 @@
   <link rel="icon" type="image/jpeg" href="assets/vednidan-logo.jpg">
   <link rel="stylesheet" href="css/provider.css">
 
-  <!-- Jitsi Meet External API -->
-  <script src="https://meet.jit.si/external_api.js"></script>
+  <!-- jsPDF for Official Prescription PDF Download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body class="provider-body">
 
@@ -40,7 +40,7 @@
         <div class="auth-features">
           <div class="auth-feature-item">
             <i class="ri-video-chat-line"></i>
-            <span>Free Jitsi Video Consultations</span>
+            <span>Google Meet Video Consultations</span>
           </div>
           <div class="auth-feature-item">
             <i class="ri-map-pin-user-line"></i>
@@ -411,7 +411,7 @@
         <div class="view-header">
           <div>
             <h3>Consultation Bookings</h3>
-            <p>Select a patient to begin your live Jitsi Meet video diagnostic session.</p>
+            <p>Select a patient to launch your unlimited-time Google Meet consultation and multi-medicine prescription pad.</p>
           </div>
           <button class="btn-refresh" onclick="ProviderApp.loadBookings()"><i class="ri-refresh-line"></i> Refresh Slots</button>
         </div>
@@ -426,43 +426,99 @@
             <div class="call-empty-state" id="consultation-empty-state">
               <i class="ri-video-chat-line"></i>
               <h4>No Active Consultation</h4>
-              <p>Select a patient from the list and click "Start Call" to open a Jitsi voice & video room.</p>
+              <p>Select a patient from the list to launch Google Meet and prescribe multiple Ayurvedic medicines.</p>
             </div>
 
             <div class="call-active-state" id="consultation-active-state" style="display: none;">
               <div class="call-workspace-header">
                 <div>
-                  <span class="active-badge"><span class="pulse-dot"></span> Live consultation</span>
+                  <span class="active-badge"><span class="pulse-dot"></span> Google Meet Session</span>
                   <h4 id="active-call-patient-name">-</h4>
+                  <div id="active-call-patient-meta" style="font-size:12px;color:var(--text-secondary);margin-top:3px;"></div>
                 </div>
-                <button class="btn-danger" id="btn-end-consultation"><i class="ri-phone-fill"></i> Disconnect</button>
+                <button class="btn-danger" id="btn-end-consultation"><i class="ri-close-circle-line"></i> Close Workspace</button>
               </div>
 
-              <div class="jitsi-meet-box" id="jitsi-iframe-container"></div>
+              <!-- Google Meet Launch & Share Box -->
+              <div id="google-meet-panel" style="background:linear-gradient(135deg,#0f1f18,#132a1f);border:1.5px solid rgba(34,197,94,0.35);border-radius:12px;padding:18px;margin-bottom:18px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                  <div>
+                    <h4 style="margin:0 0 4px;color:#4ade80;font-size:15px;"><i class="ri-video-chat-fill"></i> Google Meet Consultation Room (No Time Limit)</h4>
+                    <p style="margin:0;font-size:12px;color:#cbd5e1;">Step 1: Open Google Meet &rarr; Step 2: Paste the Meet link below &amp; click Share Link so patient gets instant alert.</p>
+                  </div>
+                  <button type="button" onclick="ProviderApp.openNewGoogleMeet()" class="btn-primary" style="background:#16a34a;padding:9px 15px;font-size:13px;border-radius:8px;white-space:nowrap;">
+                    <i class="ri-external-link-line"></i> Create / Open Google Meet
+                  </button>
+                </div>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                  <input type="url" id="doctor-meet-link-input" placeholder="Paste Google Meet link (e.g. https://meet.google.com/abc-defg-hij)" style="flex:1;min-width:240px;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.35);color:#ffffff;font-size:13px;">
+                  <button type="button" id="btn-share-meet-link" onclick="ProviderApp.startGoogleMeetSession()" class="btn-primary" style="background:#2563eb;padding:10px 16px;font-size:13px;border-radius:8px;white-space:nowrap;">
+                    <i class="ri-send-plane-fill"></i> Save &amp; Start Call (Notify Patient)
+                  </button>
+                </div>
+
+                <div id="doctor-meet-status-row" style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;"></div>
+              </div>
 
               <div class="prescription-pad-card">
-                <h4><i class="ri-file-edit-line"></i> Diagnostic Notes & Prescription Pad</h4>
-                <p class="pad-desc">Write diagnostic remarks, recommended herbs, and dietary guidelines below.</p>
+                <h4><i class="ri-file-edit-line"></i> Official Multi-Medicine Prescription Pad</h4>
+                <p class="pad-desc">Add as many medicines as required, optionally add Panchakarma therapies, and submit to generate the official VedNidan Rx PDF for the patient.</p>
                 <form id="prescription-form" onsubmit="return false;">
-                  <div class="form-row">
-                    <div class="form-group">
-                      <label>Diagnosis / Dosha Imbalance</label>
-                      <input type="text" id="presc-diagnosis" placeholder="e.g. Pitta Aggravation, Insomnia" required>
-                    </div>
-                    <div class="form-group">
-                      <label>Recommended Herb</label>
-                      <select id="presc-product-select">
-                        <option value="">-- Choose Remedy from Catalog --</option>
-                      </select>
-                    </div>
-                  </div>
                   <div class="form-group">
-                    <label>Dosage & Instructions</label>
-                    <textarea id="presc-dosage" rows="3" placeholder="e.g. 1 tablet Ashwagandha twice daily with warm milk"></textarea>
+                    <label>Diagnosis / Dosha Imbalance <span style="color:#ef4444;">*</span></label>
+                    <input type="text" id="presc-diagnosis" placeholder="e.g. Pitta Aggravation, Chronic Joint Pain, Insomnia" required>
                   </div>
-                  <button type="submit" class="btn-primary" id="btn-save-prescription">
-                    <i class="ri-check-double-line"></i> Save Prescription & Complete Session
-                  </button>
+
+                  <!-- Multi-Medicine Builder -->
+                  <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(207,168,92,0.28);border-radius:10px;padding:14px;margin-bottom:14px;">
+                    <label style="display:block;font-size:12.5px;font-weight:700;color:#fde68a;margin-bottom:8px;">
+                      <i class="ri-capsule-line"></i> Prescribed Medicines (Add Multiple Medicines)
+                    </label>
+                    <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:8px;margin-bottom:8px;">
+                      <select id="presc-product-select" onchange="ProviderApp.onCatalogMedicineSelect(this)">
+                        <option value="">-- Choose from VedNidan Catalog --</option>
+                      </select>
+                      <input type="text" id="presc-med-custom" placeholder="Or type Medicine Name (e.g. Yogaraj Guggulu)">
+                    </div>
+                    <div style="display:grid;grid-template-columns:1.3fr 0.8fr auto;gap:8px;align-items:center;">
+                      <input type="text" id="presc-med-dosage" placeholder="Dosage (e.g. 1 tab twice daily after meals)">
+                      <input type="text" id="presc-med-duration" placeholder="Duration (e.g. 21 days)">
+                      <button type="button" onclick="ProviderApp.addPrescribedMedicine()" class="btn-primary" style="padding:9px 14px;font-size:12.5px;white-space:nowrap;background:#16a34a;">
+                        <i class="ri-add-line"></i> Add Medicine
+                      </button>
+                    </div>
+                    <div id="presc-added-medicines-list" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">
+                      <div style="font-size:12px;color:var(--text-muted);">No medicines added yet. Use "+ Add Medicine" above to add multiple items.</div>
+                    </div>
+                  </div>
+
+                  <!-- Recommended Therapies -->
+                  <div class="form-group">
+                    <label>Recommended Panchakarma / Therapies (Optional — comma separated)</label>
+                    <input type="text" id="presc-therapies-input" placeholder="e.g. Abhyanga, Janu Basti, Shirodhara">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                      <button type="button" onclick="ProviderApp.addTherapySuggestion('Abhyanga')" style="font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#cbd5e1;cursor:pointer;">+ Abhyanga</button>
+                      <button type="button" onclick="ProviderApp.addTherapySuggestion('Shirodhara')" style="font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#cbd5e1;cursor:pointer;">+ Shirodhara</button>
+                      <button type="button" onclick="ProviderApp.addTherapySuggestion('Janu Basti')" style="font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#cbd5e1;cursor:pointer;">+ Janu Basti</button>
+                      <button type="button" onclick="ProviderApp.addTherapySuggestion('Kati Basti')" style="font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#cbd5e1;cursor:pointer;">+ Kati Basti</button>
+                      <button type="button" onclick="ProviderApp.addTherapySuggestion('Panchakarma')" style="font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.06);color:#cbd5e1;cursor:pointer;">+ Panchakarma</button>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label>General Dosage / Diet &amp; Lifestyle Advice</label>
+                    <textarea id="presc-dosage" rows="3" placeholder="e.g. Drink warm water in the morning. Avoid fried & spicy foods for 21 days."></textarea>
+                  </div>
+
+                  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button type="button" onclick="ProviderApp.previewPrescriptionPdf()" class="btn-refresh" style="padding:10px 16px;">
+                      <i class="ri-file-pdf-2-line"></i> Preview Official Rx PDF
+                    </button>
+                    <button type="submit" class="btn-primary" id="btn-save-prescription" style="flex:1;">
+                      <i class="ri-check-double-line"></i> Save Prescription &amp; Complete Session
+                    </button>
+                  </div>
                 </form>
               </div>
             </div>
@@ -530,26 +586,43 @@
               </div>
 
               <div class="dispatch-controls">
-                <!-- STEP 1: ACCEPT BOOKING -->
+                <!-- STEP 1: ACCEPT BOOKING (Pending / Confirmed) -->
                 <div class="dispatch-step-control" id="control-step-start">
                   <div style="background: rgba(207,168,92,0.1); border: 1px solid var(--admin-border); border-radius: 10px; padding: 16px; margin-bottom: 12px;">
-                    <h5 style="margin: 0 0 6px; color: var(--admin-accent-gold); font-size: 15px;"><i class="ri-check-line"></i> New Session Request</h5>
-                    <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">Review the patient's requested therapy and time slot. Click <strong>Accept Therapy Booking</strong> to receive the patient's destination address and begin travel.</p>
+                    <h5 style="margin: 0 0 6px; color: var(--admin-accent-gold); font-size: 15px;"><i class="ri-check-line"></i> Step 1: New Session Request</h5>
+                    <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">Click <strong>Accept Therapy Booking</strong> so the patient receives instant confirmation with your profile, Cert ID &amp; contact number, and unlocks their visit address.</p>
                   </div>
-                  <button class="btn-primary" id="btn-start-journey" style="padding: 12px 24px; font-size: 15px; font-weight: 700; background: #27ae60; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <i class="ri-check-double-line" style="font-size: 20px;"></i> Accept Therapy Booking &amp; Unlock Address
+                  <button class="btn-primary" id="btn-accept-booking" style="padding: 12px 24px; font-size: 15px; font-weight: 700; background: #16a34a; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                    <i class="ri-check-double-line" style="font-size: 20px;"></i> Accept Therapy Booking
                   </button>
                 </div>
 
-                <!-- STEP 2: ARRIVED AT DESTINATION -->
+                <!-- STEP 1B: DEPART / SHARE LIVE GPS LOCATION (Accepted -> En Route) -->
+                <div class="dispatch-step-control" id="control-step-depart" style="display: none;">
+                  <div style="background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); border-radius: 10px; padding: 16px; margin-bottom: 12px;">
+                    <h5 style="margin: 0 0 6px; color: #34d399; font-size: 15px;"><i class="ri-navigation-line"></i> Step 2: Booking Accepted — Ready to Leave</h5>
+                    <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">Patient contact: <strong id="dispatch-patient-phone-display">—</strong>. When you leave for the patient's location, click below to share your live location tracking link &amp; send WhatsApp alert.</p>
+                  </div>
+                  <button class="btn-primary" id="btn-start-journey" style="padding: 12px 24px; font-size: 15px; font-weight: 700; background: #2563eb; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                    <i class="ri-map-pin-user-line" style="font-size: 20px;"></i> Leave for Location &amp; Share Live Tracking
+                  </button>
+                </div>
+
+                <!-- STEP 2: ARRIVED AT DESTINATION (En Route -> Arrived) -->
                 <div class="dispatch-step-control" id="control-step-arrived" style="display: none;">
                   <div style="background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.25); border-radius: 10px; padding: 16px; margin-bottom: 12px;">
-                    <h5 style="margin: 0 0 6px; color: #60a5fa; font-size: 15px;"><i class="ri-navigation-line"></i> En Route to Patient Destination</h5>
-                    <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">You have accepted this session. Travel safely to the address shown above. Once you reach the patient's doorstep, click below to confirm arrival.</p>
+                    <h5 style="margin: 0 0 6px; color: #60a5fa; font-size: 15px;"><i class="ri-navigation-line"></i> Step 3: En Route to Patient Destination</h5>
+                    <p style="margin: 0 0 10px; font-size: 13px; color: var(--text-secondary);">Your departure &amp; live location are shared with the patient and Admin. Click Update Location while travelling, or click Arrived once you reach the doorstep.</p>
+                    <div id="dispatch-live-wa-row" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
                   </div>
-                  <button class="btn-primary" id="btn-mark-arrived" style="padding: 12px 24px; font-size: 15px; font-weight: 700; background: #3b82f6; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <i class="ri-user-location-line" style="font-size: 20px;"></i> I Have Arrived at Patient's Home
-                  </button>
+                  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <button type="button" class="btn-refresh" id="btn-ping-location" style="padding: 10px 16px; font-size: 13px;">
+                      <i class="ri-crosshair-2-line"></i> Update Live GPS
+                    </button>
+                    <button class="btn-primary" id="btn-mark-arrived" style="flex:1; padding: 12px 20px; font-size: 15px; font-weight: 700; background: #3b82f6; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                      <i class="ri-map-pin-check-line" style="font-size: 20px;"></i> I Have Arrived at Location
+                    </button>
+                  </div>
                 </div>
 
                 <!-- STEP 3: OTP VERIFICATION -->
@@ -716,8 +789,9 @@
   <div class="toast-container" id="toast-wrapper"></div>
 
   <!-- Scripts -->
-  <script src="js/api.js?v=20261211_01"></script>
+  <script src="js/api.js?v=20261211_03"></script>
+  <script src="js/rx-pdf.js?v=20261212_01"></script>
   <script src="js/provider-auth.js?v=20261211_01"></script>
-  <script src="js/provider-app.js?v=20261211_01"></script>
+  <script src="js/provider-app.js?v=20261212_01"></script>
 </body>
 </html>

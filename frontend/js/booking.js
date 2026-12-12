@@ -4,6 +4,8 @@ const Booking = {
   selectedDoctorId: null,
   selectedDateString: null,
   selectedTimeSlot: null,
+  appliedPromoCode: '',
+  discountPercent: 0,
   
   doctors: [
     { id: 101, name: "Dr. Vasudev Shashtri", qualification: "BAMS, MD (Ayurveda), Ph.D (Dravyaguna)", registrationNumber: "", platformCertId: "VN-DOC-101", specialty: "Nadi Pariksha & Pulse Diagnosis", fee: 499, rating: 4.9, experience: "22 yrs exp", avatar: "assets/doctor_avatar.png" },
@@ -25,6 +27,49 @@ const Booking = {
     const raw = doc.fee;
     if (raw === undefined || raw === null || raw === '' || Number.isNaN(Number(raw))) return 499;
     return Math.max(0, Math.round(Number(raw)));
+  },
+
+  getPayableFee(doc) {
+    const base = this.getDoctorFee(doc);
+    const disc = this.discountPercent > 0 ? Math.round((base * this.discountPercent) / 100) : 0;
+    return { base, discountAmount: disc, payable: Math.max(0, base - disc) };
+  },
+
+  async applyPromoCode(forcedCode = null) {
+    const inp = document.getElementById('booking-promo-input');
+    const raw = forcedCode !== null ? forcedCode : (inp?.value || '');
+    const code = String(raw).trim().toUpperCase();
+    if (inp && forcedCode !== null) inp.value = code;
+
+    if (!code) {
+      this.appliedPromoCode = '';
+      this.discountPercent = 0;
+      this.updateConfirmButtonLabel();
+      this.updateBookingSummary();
+      return;
+    }
+
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/admin/promotions/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, scope: 'doctor' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.promo) {
+        this.appliedPromoCode = '';
+        this.discountPercent = 0;
+        if (typeof showToast === 'function') showToast(data.message || 'Invalid doctor promo code', 'warning');
+      } else {
+        this.appliedPromoCode = data.promo.promoCode;
+        this.discountPercent = Number(data.promo.discountPercent) || 0;
+        if (typeof showToast === 'function') showToast(`Promo ${this.appliedPromoCode} applied (${this.discountPercent}% OFF)!`, 'success');
+      }
+    } catch {
+      if (typeof showToast === 'function') showToast('Unable to verify promo code right now.', 'error');
+    }
+    this.updateConfirmButtonLabel();
+    this.updateBookingSummary();
   },
 
   async init() {
@@ -190,8 +235,10 @@ const Booking = {
       confirmBtn.innerHTML = `Confirm Appointment &amp; Generate Slot Receipt`;
       return;
     }
-    const fee = this.getDoctorFee(doc);
-    confirmBtn.innerHTML = `<i class="ri-qr-code-line"></i> Pay ₹${fee} &amp; Confirm Appointment`;
+    const { payable } = this.getPayableFee(doc);
+    confirmBtn.innerHTML = payable <= 0
+      ? `<i class="ri-calendar-check-line"></i> Confirm Free Appointment`
+      : `<i class="ri-qr-code-line"></i> Pay ₹${payable} &amp; Confirm Appointment`;
   },
 
   selectDoctorById(doctorId) {
@@ -346,12 +393,12 @@ const Booking = {
 
     const doctor = this.doctors.find(d => d.id === this.selectedDoctorId);
     if (!doctor) return;
-    const fee = this.getDoctorFee(doctor);
+    const { base, discountAmount, payable } = this.getPayableFee(doctor);
     const regDisplay = doctor.registrationNumber
       ? this.escapeHtml(doctor.registrationNumber)
       : this.escapeHtml(doctor.platformCertId || `VN-DOC-${doctor.id}`);
 
-    const d = new Date(this.selectedDateString);
+    const d = new Date(this.selectedDateString + 'T12:00:00');
     const dateFormatted = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
     summaryBox.style.display = 'block';
@@ -369,8 +416,17 @@ const Booking = {
         <span>${dateFormatted} at <strong>${this.escapeHtml(this.selectedTimeSlot)}</strong></span>
       </div>
       <div class="booking-summary-row">
+        <span class="booking-summary-label">Video Consultation:</span>
+        <span>Google Meet (WhatsApp &amp; Tracker Alert)</span>
+      </div>
+      ${discountAmount > 0 ? `
+      <div class="booking-summary-row">
+        <span class="booking-summary-label">Promo (${this.escapeHtml(this.appliedPromoCode)}):</span>
+        <span style="color:#16a34a;font-weight:700;">-₹${discountAmount} (from ₹${base})</span>
+      </div>` : ''}
+      <div class="booking-summary-row">
         <span class="booking-summary-label">Fee Amount:</span>
-        <span style="font-weight: 800; color: var(--primary-dark);">₹${fee} (Online Session)</span>
+        <span style="font-weight: 800; color: var(--primary-dark);">₹${payable} (Google Meet Online Session)</span>
       </div>
     `;
   },
@@ -378,6 +434,7 @@ const Booking = {
   submitBooking() {
     const patientName = document.getElementById('booking-patient-name').value.trim();
     const patientEmail = document.getElementById('booking-patient-email').value.trim();
+    const patientPhone = (document.getElementById('booking-patient-phone')?.value || '').trim();
     const symptom = document.getElementById('booking-patient-symptoms').value.trim();
 
     if (!this.selectedDoctorId) {
@@ -404,8 +461,8 @@ const Booking = {
     }
 
     const doc = this.doctors.find(d => d.id === this.selectedDoctorId) || { name: 'Ayurvedic Specialist', specialty: 'General', fee: 499 };
-    const docFee = this.getDoctorFee(doc);
-    const dateObj = new Date(this.selectedDateString);
+    const { payable: docFee } = this.getPayableFee(doc);
+    const dateObj = new Date(this.selectedDateString + 'T12:00:00');
     const dateFormatted = dateObj.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
     if (typeof BookingPaymentModal !== 'undefined') {
@@ -414,16 +471,18 @@ const Booking = {
         specialistName: `${doc.name} (${doc.specialty})`,
         slotText: `${dateFormatted} at ${this.selectedTimeSlot}`,
         amount: docFee,
+        clinicLabel: 'Pay at Clinic',
         onConfirmed: async (paymentInfo) => {
-          await this.executeBookingWithPayment(paymentInfo, patientName, patientEmail, symptom, doc, docFee, dateFormatted);
+          await this.executeBookingWithPayment(paymentInfo, patientName, patientEmail, patientPhone, symptom, doc, docFee, dateFormatted);
         }
       });
     } else {
-      this.executeBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: docFee }, patientName, patientEmail, symptom, doc, docFee, dateFormatted);
+      this.executeBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: docFee }, patientName, patientEmail, patientPhone, symptom, doc, docFee, dateFormatted)
+        .catch(err => showToast(err.message || 'Error scheduling booking', 'error'));
     }
   },
 
-  async executeBookingWithPayment(paymentInfo, patientName, patientEmail, symptom, doc, docFee, dateFormatted) {
+  async executeBookingWithPayment(paymentInfo, patientName, patientEmail, patientPhone, symptom, doc, docFee, dateFormatted) {
     const confirmBtn = document.getElementById('confirm-booking-btn');
     if (confirmBtn) {
       confirmBtn.disabled = true;
@@ -440,10 +499,12 @@ const Booking = {
           timeSlot: this.selectedTimeSlot,
           patientName,
           patientEmail,
+          patientPhone,
           symptom,
+          promoCode: this.appliedPromoCode || '',
           amount: paymentInfo.amount !== undefined ? paymentInfo.amount : docFee,
           paymentMethod: paymentInfo.paymentMethod || 'UPI Direct',
-          paymentStatus: 'Paid',
+          paymentStatus: paymentInfo.paymentStatus || 'Paid',
           paymentId: paymentInfo.paymentId || ('UPI-DOC-' + Date.now())
         })
       });
@@ -452,32 +513,42 @@ const Booking = {
       if (!response.ok) throw new Error(data.message || 'Booking submission failed');
 
       const finalAmount = data.booking?.amount !== undefined ? data.booking.amount : docFee;
+      const payMethodLabel = data.booking?.paymentMethod || paymentInfo.paymentMethod || 'UPI Direct';
+      const payStatusLabel = data.booking?.paymentStatus || paymentInfo.paymentStatus || 'Paid';
+      const waNotifs = data.booking?.whatsappNotifications || {};
       const checkoutSuccessOverlay = document.getElementById('checkout-success-overlay');
       const successTitle = checkoutSuccessOverlay?.querySelector('.success-title');
       const summaryText = document.getElementById('success-invoice-summary');
 
-      if (successTitle) successTitle.textContent = "Consultation Booked & Paid! ✔";
+      if (successTitle) successTitle.textContent = "Consultation Booked! ✔";
       if (summaryText) {
         const regDisplay = doc.registrationNumber || doc.platformCertId || `VN-DOC-${doc.id}`;
         summaryText.innerHTML = `
           Your consultation with <strong>${this.escapeHtml(doc.name)}</strong> (${this.escapeHtml(regDisplay)}) is confirmed:
-          <div class="booking-success-details" style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:16px; margin:15px 0;">
+          <div class="booking-success-details" style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:16px; margin:15px 0; text-align:left;">
             <div style="margin-bottom:6px;"><i class="ri-calendar-event-line" style="color:#16a34a;"></i> <strong>Date:</strong> ${dateFormatted}</div>
-            <div style="margin-bottom:6px;"><i class="ri-time-line" style="color:#16a34a;"></i> <strong>Time:</strong> ${this.escapeHtml(this.selectedTimeSlot)} (Online Video Call)</div>
-            <div style="margin-bottom:6px;"><i class="ri-user-line" style="color:#16a34a;"></i> <strong>Patient:</strong> ${this.escapeHtml(patientName)} (${this.escapeHtml(patientEmail)})</div>
-            <div style="margin-bottom:6px;"><i class="ri-shield-check-line" style="color:#16a34a;"></i> <strong>Payment Status:</strong> <span style="color:#15803d; font-weight:800;">PAID (₹${finalAmount} via UPI Direct)</span></div>
-            <div><i class="ri-file-list-3-line" style="color:#16a34a;"></i> <strong>Booking Reference:</strong> #BK-${data.booking.id}</div>
+            <div style="margin-bottom:6px;"><i class="ri-time-line" style="color:#16a34a;"></i> <strong>Time:</strong> ${this.escapeHtml(this.selectedTimeSlot)} (Google Meet Video Call)</div>
+            <div style="margin-bottom:6px;"><i class="ri-user-line" style="color:#16a34a;"></i> <strong>Patient:</strong> ${this.escapeHtml(patientName)} (${this.escapeHtml(patientPhone || patientEmail)})</div>
+            <div style="margin-bottom:6px;"><i class="ri-shield-check-line" style="color:#16a34a;"></i> <strong>Payment:</strong> <span style="color:#15803d; font-weight:800;">${this.escapeHtml(payStatusLabel)} (₹${finalAmount} via ${this.escapeHtml(payMethodLabel)})</span></div>
+            <div style="margin-bottom:8px;"><i class="ri-file-list-3-line" style="color:#16a34a;"></i> <strong>Booking Reference:</strong> #BK-${data.booking.id}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              ${waNotifs.patientWaUrl ? `<a href="${this.escapeHtml(waNotifs.patientWaUrl)}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Patient WhatsApp Receipt</a>` : ''}
+              ${waNotifs.doctorWaUrl ? `<a href="${this.escapeHtml(waNotifs.doctorWaUrl)}" target="_blank" style="background:#0f766e;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Notify Doctor on WhatsApp</a>` : ''}
+            </div>
           </div>
-          <p style="margin-top: 15px; color:#4b5563;">A secure video consultation link and receipt has been sent to <strong>${this.escapeHtml(patientEmail)}</strong>. Please join 5 minutes before your schedule.</p>
+          <p style="margin-top: 12px; color:#4b5563;">You will receive the <strong>Google Meet link alert</strong> to join your video consultation as soon as the doctor starts your session.</p>
         `;
       }
 
+      if (typeof Cart !== 'undefined' && Cart.setSuccessOverlayMode) {
+        Cart.setSuccessOverlayMode('doctor', data.booking.id);
+      }
       checkoutSuccessOverlay?.classList.add('active');
       this.resetBookingForm();
 
     } catch (e) {
       console.error(e);
-      showToast(e.message || 'Error scheduling booking', 'error');
+      throw e;
     } finally {
       if (confirmBtn) {
         confirmBtn.disabled = false;

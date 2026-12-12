@@ -2,7 +2,6 @@
 
 const Tracking = {
   currentTab: 'remedies', // 'remedies' or 'sessions'
-  jitsiApiInstance: null,
 
   init() {
     this.setupListeners();
@@ -246,114 +245,107 @@ const Tracking = {
     const waitMsg = document.getElementById('patient-call-wait-message');
     const prescBox = document.getElementById('patient-prescription-box');
     const prescContent = document.getElementById('patient-prescription-content');
+    const dlRxBtn = document.getElementById('btn-patient-download-rx-pdf');
 
-    // Reset Jitsi listener
     joinBtn.onclick = null;
+    if (dlRxBtn) dlRxBtn.onclick = () => {
+      if (typeof VedNidanRxPdf !== 'undefined') VedNidanRxPdf.download(booking);
+    };
 
-    if (booking.status === 'In-Call') {
-      joinBtn.disabled = false;
-      joinBtn.style.animation = 'pulse-gold 2.5s infinite';
-      waitMsg.innerHTML = `<span style="color:var(--success); font-weight:700;"><span class="pulse-dot" style="background-color:var(--success);"></span> Call is Active! Click the button above to join Jitsi consultation.</span>`;
-      
-      joinBtn.onclick = () => {
-        this.launchPatientJitsiCall(booking);
-      };
-    } else if (booking.status === 'Completed') {
+    const meetUrl = booking.meetLink || '';
+
+    if (booking.status === 'In-Call' || meetUrl) {
+      if (booking.status !== 'Completed') {
+        joinBtn.disabled = false;
+        joinBtn.style.animation = 'pulse-gold 2.5s infinite';
+        joinBtn.innerHTML = `<i class="ri-video-on-line"></i> Join Google Meet Consultation`;
+        waitMsg.innerHTML = meetUrl
+          ? `<span style="color:var(--success); font-weight:700;"><span class="pulse-dot" style="background-color:var(--success);"></span> Google Meet is Live! Click above to join video consultation (${meetUrl}).</span>`
+          : `<span style="color:var(--success); font-weight:700;">Doctor started consultation. Waiting for Google Meet room link...</span>`;
+        joinBtn.onclick = () => {
+          if (meetUrl) {
+            window.open(meetUrl, '_blank', 'noopener');
+          } else {
+            showToast('Doctor has not posted the Google Meet URL yet. Please refresh shortly.', 'info');
+          }
+        };
+      }
+    }
+
+    if (booking.status === 'Completed') {
       joinBtn.disabled = true;
       joinBtn.style.animation = 'none';
-      waitMsg.innerHTML = `<span style="color:var(--text-muted);"><i class="ri-checkbox-circle-line"></i> Session Completed successfully.</span>`;
-      
-      // Load Prescription
-      if (booking.prescription) {
+      waitMsg.innerHTML = `<span style="color:var(--text-muted);"><i class="ri-checkbox-circle-line"></i> Consultation completed successfully.</span>`;
+
+      if (booking.prescription || (booking.prescribedMedicines && booking.prescribedMedicines.length)) {
         prescBox.style.display = 'block';
-        prescContent.innerHTML = booking.prescription.replace(/\n/g, '<br>');
+        prescContent.innerHTML = (booking.prescription || '').replace(/\n/g, '<br>');
       } else {
         prescBox.style.display = 'none';
       }
-    } else {
+    } else if (booking.status !== 'In-Call' && !meetUrl) {
       joinBtn.disabled = true;
       joinBtn.style.animation = 'none';
-      waitMsg.innerHTML = `<span><i class="ri-time-line"></i> Waiting for doctor to initiate room call. Please refresh page/status.</span>`;
+      waitMsg.innerHTML = `<span><i class="ri-time-line"></i> Scheduled for ${booking.date} at ${booking.timeSlot}. You will receive a WhatsApp &amp; portal alert when your doctor posts the Google Meet link.</span>`;
+      prescBox.style.display = 'none';
+    } else {
       prescBox.style.display = 'none';
     }
   },
 
-  launchPatientJitsiCall(booking) {
-    // Generate overlay iframe for Jitsi call dynamically
-    let modal = document.getElementById('jitsi-patient-overlay');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'jitsi-patient-overlay';
-      modal.style.position = 'fixed';
-      modal.style.top = '0';
-      modal.style.left = '0';
-      modal.style.width = '100vw';
-      modal.style.height = '100vh';
-      modal.style.zIndex = '9999';
-      modal.style.backgroundColor = 'rgba(0,0,0,0.85)';
-      modal.style.display = 'flex';
-      modal.style.flexDirection = 'column';
-      
-      modal.innerHTML = `
-        <div style="background-color: var(--primary-dark); color: white; display: flex; justify-content: space-between; align-items: center; padding: 15px 25px;">
-          <h4 style="font-family: var(--font-heading); margin: 0;"><i class="ri-video-chat-line"></i> VedNidan Live Consultation Room</h4>
-          <button id="close-patient-jitsi-call" style="background: none; border: 1px solid rgba(255,255,255,0.2); color: white; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-weight:700;">Disconnect</button>
-        </div>
-        <div id="patient-jitsi-iframe-container" style="flex-grow: 1; width: 100%;"></div>
-      `;
-      document.body.appendChild(modal);
-    }
-
-    modal.style.display = 'flex';
-
-    const closeBtn = document.getElementById('close-patient-jitsi-call');
-    closeBtn.onclick = () => {
-      if (this.jitsiApiInstance) {
-        this.jitsiApiInstance.dispose();
-        this.jitsiApiInstance = null;
-      }
-      modal.style.display = 'none';
-      document.getElementById('patient-jitsi-iframe-container').innerHTML = '';
-      this.executeTracking(); // refresh status
-    };
-
-    const roomName = `VedNidan_Consultation_${booking.id}`;
-    
-    try {
-      const domain = 'meet.jit.si';
-      const options = {
-        roomName: roomName,
-        width: '100%',
-        height: '100%',
-        parentNode: document.getElementById('patient-jitsi-iframe-container'),
-        interfaceConfigOverwrite: {
-          TOOLBAR_BUTTONS: [
-            'microphone', 'camera', 'closedcaptions', 'desktop', 
-            'fullscreen', 'fodeviceselection', 'hangup', 'profile', 
-            'chat', 'settings', 'raisehand', 'videoquality', 'tileview'
-          ]
-        }
-      };
-      
-      this.jitsiApiInstance = new JitsiMeetExternalAPI(domain, options);
-      
-      this.jitsiApiInstance.addEventListener('readyToClose', () => {
-        closeBtn.click();
-      });
-
-    } catch (e) {
-      console.error(e);
-      document.getElementById('patient-jitsi-iframe-container').innerHTML = `
-        <div style="padding:40px; text-align:center; color:white;">
-          <p>Unable to embed Jitsi Meet. Click link to open in new tab:</p>
-          <a href="https://meet.jit.si/${roomName}" target="_blank" style="color:var(--secondary); font-weight:700;">Open Consultation Room</a>
-        </div>
-      `;
-    }
-  },
-
   renderTherapistTracker(booking) {
-    document.getElementById('track-therapist-name-label').innerHTML = `<strong>Therapist:</strong> ${booking.therapistName}`;
+    const thSnap = booking.therapistSnapshot || {};
+    const thName = thSnap.name || booking.therapistName || 'Ayurvedic Therapist';
+    const thCert = thSnap.registrationNumber || booking.therapistRegNo || thSnap.platformCertId || booking.therapistCertId || `VN-TH-${booking.therapistId || ''}`;
+    const thPhone = thSnap.phone || '';
+    const thExp = thSnap.experience || 'Certified Specialist';
+    const thSpec = thSnap.specialty || 'Ayurvedic Therapy';
+    const thAvatar = thSnap.avatar || 'assets/doctor_avatar.png';
+
+    const profileCard = document.getElementById('track-therapist-profile-card');
+    if (profileCard) {
+      profileCard.style.display = 'block';
+      profileCard.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <img src="${thAvatar}" alt="${thName}" style="width:62px;height:62px;border-radius:50%;object-fit:cover;border:2.5px solid #0d9488;" onerror="this.src='assets/doctor_avatar.png'">
+            <div style="font-size:13px;line-height:1.5;">
+              <div style="font-size:16px;font-weight:800;color:#0f172a;">${thName}</div>
+              <div style="color:#0d9488;font-weight:700;"><i class="ri-verified-badge-line"></i> Cert ID: ${thCert} &bull; ${thExp}</div>
+              <div style="color:#475569;">${thSpec}</div>
+              <div style="color:#334155;"><strong>Therapies:</strong> ${booking.therapyType || 'Panchakarma'}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${thPhone ? `<a href="tel:${thPhone}" style="background:#0f172a;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-phone-fill"></i> Call ${thPhone}</a>` : ''}
+            ${thPhone ? `<a href="https://wa.me/91${String(thPhone).replace(/\D/g, '').slice(-10)}" target="_blank" style="background:#16a34a;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> WhatsApp</a>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    const locCard = document.getElementById('track-therapist-location-card');
+    if (locCard) {
+      const loc = booking.liveLocation;
+      if (booking.status === 'En Route' || (loc && (loc.mapsUrl || loc.label))) {
+        locCard.style.display = 'block';
+        const timeText = loc?.updatedAt ? new Date(loc.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Just now';
+        locCard.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="font-size:13px;color:#1e3a8a;">
+              <strong><i class="ri-navigation-fill" style="color:#2563eb;"></i> Therapist Live Tracking:</strong>
+              <span>${loc?.label || 'Therapist is on the way to your address'}</span>
+              <span style="font-size:11px;color:#64748b;display:block;">Last Location Update: ${timeText}</span>
+            </div>
+            ${loc?.mapsUrl ? `<a href="${loc.mapsUrl}" target="_blank" style="background:#2563eb;color:#fff;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-map-pin-2-line"></i> Open Live Map Location</a>` : ''}
+          </div>
+        `;
+      } else {
+        locCard.style.display = 'none';
+      }
+    }
+
+    document.getElementById('track-therapist-name-label').innerHTML = `<strong>Therapist:</strong> ${thName} (${thCert})`;
     document.getElementById('track-therapy-type-label').innerHTML = `<strong>Therapy Type:</strong> ${booking.therapyType}`;
     document.getElementById('track-visit-address-label').innerHTML = `<strong>Home Visit Address:</strong> ${booking.address || 'Address details missing.'}`;
     document.getElementById('track-session-otp-code').textContent = booking.otpCode || booking.otp_code || 'N/A';
@@ -364,75 +356,93 @@ const Tracking = {
     // Update steps timeline
     const lineFill = document.getElementById('track-session-progress-fill-line');
     const stepPending = document.getElementById('step-session-pending');
+    const stepAccepted = document.getElementById('step-session-accepted');
     const stepEnRoute = document.getElementById('step-session-enroute');
     const stepArrived = document.getElementById('step-session-arrived');
     const stepProgress = document.getElementById('step-session-inprogress');
     const stepCompleted = document.getElementById('step-session-completed');
 
-    // Reset steps
-    [stepPending, stepEnRoute, stepArrived, stepProgress, stepCompleted].forEach(s => s.classList.remove('active'));
+    [stepPending, stepAccepted, stepEnRoute, stepArrived, stepProgress, stepCompleted].forEach(s => s && s.classList.remove('active'));
 
-    const status = booking.status || 'Pending';
+    const status = booking.status || 'Confirmed';
 
-    if (status === 'Pending') {
-      lineFill.style.width = '0%';
-      stepPending.classList.add('active');
-      desc.textContent = "Your booking is approved. The therapist will depart soon from our clinic.";
+    if (status === 'Pending' || status === 'Confirmed') {
+      lineFill.style.width = '5%';
+      stepPending?.classList.add('active');
+      desc.textContent = "Your booking is confirmed and awaiting therapist acceptance. You'll receive a WhatsApp notification once accepted.";
       fbackBox.style.display = 'none';
-    } 
+    }
+    else if (status === 'Accepted') {
+      lineFill.style.width = '20%';
+      stepPending?.classList.add('active');
+      stepAccepted?.classList.add('active');
+      desc.innerHTML = `✔ <strong>Therapist Accepted!</strong> ${thName} (${thCert}) has accepted your appointment for ${booking.date} at ${booking.timeSlot} and will depart shortly.`;
+      fbackBox.style.display = 'none';
+    }
     else if (status === 'En Route') {
-      lineFill.style.width = '25%';
-      stepPending.classList.add('active');
-      stepEnRoute.classList.add('active');
-      desc.innerHTML = `🏍️ <strong>Therapist is En Route!</strong> Your practitioner has departed and is traveling to your home. Please prepare your room.`;
+      lineFill.style.width = '40%';
+      stepPending?.classList.add('active');
+      stepAccepted?.classList.add('active');
+      stepEnRoute?.classList.add('active');
+      desc.innerHTML = `🏍️ <strong>Therapist is En Route!</strong> ${thName} has left for your location. Use the Live Tracking card above & keep your OTP ready.`;
       fbackBox.style.display = 'none';
     } 
     else if (status === 'Arrived') {
-      lineFill.style.width = '50%';
-      stepPending.classList.add('active');
-      stepEnRoute.classList.add('active');
-      stepArrived.classList.add('active');
-      desc.innerHTML = `🏡 <strong>Therapist has Arrived!</strong> Please share your 4-digit OTP Code: <strong>${booking.otpCode || booking.otp_code}</strong> to verify and begin the treatment.`;
+      lineFill.style.width = '60%';
+      stepPending?.classList.add('active');
+      stepAccepted?.classList.add('active');
+      stepEnRoute?.classList.add('active');
+      stepArrived?.classList.add('active');
+      desc.innerHTML = `🏡 <strong>Therapist has Arrived!</strong> Please share your 4-digit OTP Code: <strong>${booking.otpCode || booking.otp_code}</strong> to verify & start your session timer.`;
       fbackBox.style.display = 'none';
     } 
     else if (status === 'In Progress') {
-      lineFill.style.width = '75%';
-      stepPending.classList.add('active');
-      stepEnRoute.classList.add('active');
-      stepArrived.classList.add('active');
-      stepProgress.classList.add('active');
-      desc.innerHTML = `💆 <strong>Therapy treatment is in progress!</strong> Relax and experience holistic Ayurvedic healing.`;
+      lineFill.style.width = '80%';
+      stepPending?.classList.add('active');
+      stepAccepted?.classList.add('active');
+      stepEnRoute?.classList.add('active');
+      stepArrived?.classList.add('active');
+      stepProgress?.classList.add('active');
+      const startedLabel = booking.startedAt ? ` (Started at ${new Date(booking.startedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})` : '';
+      desc.innerHTML = `💆 <strong>Therapy Session In Progress${startedLabel}!</strong> Timer is active. Relax and experience holistic Ayurvedic care.`;
       fbackBox.style.display = 'none';
     } 
     else if (status === 'Completed') {
       lineFill.style.width = '100%';
-      stepPending.classList.add('active');
-      stepEnRoute.classList.add('active');
-      stepArrived.classList.add('active');
-      stepProgress.classList.add('active');
-      stepCompleted.classList.add('active');
-      desc.innerHTML = `✅ <strong>Session Completed!</strong> Hope you had a restoring session. Therapist report details are shown below.`;
+      stepPending?.classList.add('active');
+      stepAccepted?.classList.add('active');
+      stepEnRoute?.classList.add('active');
+      stepArrived?.classList.add('active');
+      stepProgress?.classList.add('active');
+      stepCompleted?.classList.add('active');
+      const durText = booking.durationMinutes ? ` (${booking.durationMinutes} mins)` : '';
+      desc.innerHTML = `✅ <strong>Session Completed${durText}!</strong> Hope you feel rejuvenated. Please submit your therapy experience below.`;
       
-      // Load feedback
       fbackBox.style.display = 'block';
-      document.getElementById('track-session-feedback-notes').textContent = booking.feedback || 'None provided.';
-      document.getElementById('track-session-rating-val').textContent = `Health Index Score: ${'★'.repeat(booking.rating || 5)}`;
+      document.getElementById('track-session-feedback-notes').textContent = booking.feedback || 'Completed successfully.';
+      document.getElementById('track-session-rating-val').textContent = `Therapist Score: ${'★'.repeat(booking.rating || 5)}`;
 
-      // Show Patient Feedback input form if not yet submitted
       const patientFeedbackBox = document.getElementById('patient-feedback-form-box');
       if (patientFeedbackBox) {
         patientFeedbackBox.style.display = 'block';
-        this.currentPatientRating = 5;
-        this.setupPatientRatingStars();
         this.trackedTherapistBooking = booking;
+        if (booking.patientFeedback) {
+          const txt = document.getElementById('patient-feedback-text-input');
+          const btn = document.getElementById('btn-submit-patient-feedback');
+          const msg = document.getElementById('patient-feedback-success-msg');
+          if (txt) { txt.value = booking.patientFeedback; txt.disabled = true; }
+          if (btn) btn.style.display = 'none';
+          if (msg) { msg.style.display = 'block'; msg.textContent = `✓ Submitted (${booking.patientRating || 5}★): "${booking.patientFeedback}"`; }
+        } else {
+          this.currentPatientRating = 5;
+          this.setupPatientRatingStars();
+        }
       }
 
-      // Stop any live refresh when completed
       this.stopLiveRefresh();
       return;
     }
 
-    // Start live auto-refresh so patient sees therapist status updates in real-time
     this.startLiveRefresh(booking.id);
   },
 
@@ -549,7 +559,7 @@ const Tracking = {
       } catch (err) {
         console.warn('[Tracking] Live refresh error:', err);
       }
-    }, 15000); // refresh every 15 seconds
+    }, 5000); // live refresh every 5 seconds
   },
 
   stopLiveRefresh() {

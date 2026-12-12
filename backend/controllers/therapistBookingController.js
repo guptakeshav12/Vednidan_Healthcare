@@ -2,6 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
 const { normalizeTherapistRecord, getDefaultTherapyPrice, sanitizePrice } = require('../utils/catalogDefaults');
+const { sendWhatsAppNotification } = require('../utils/whatsappService');
+const { validatePromoCodeForScope } = require('../utils/promotionsHelper');
 
 const therapistBookingsPath = path.join(__dirname, '../data/therapist_bookings.json');
 const therapistsFilePath = path.join(__dirname, '../data/therapists.json');
@@ -73,20 +75,44 @@ const timeSlots = ["08:00 AM", "09:00 AM", "10:00 AM", "11:00 AM", "01:00 PM", "
 
 exports.getLocalTherapists = getLocalTherapists;
 
+async function resolveTherapistsList() {
+  const localList = getLocalTherapists();
+  const byId = new Map(localList.map(t => [Number(t.id), t]));
+
+  if (pool && isPoolReady && isPoolReady()) {
+    try {
+      const result = await pool.query('SELECT * FROM therapists ORDER BY id ASC');
+      if (result.rowCount > 0) {
+        result.rows.forEach(row => {
+          const normalized = normalizeTherapistRecord(row);
+          const idNum = Number(normalized.id);
+          const existing = byId.get(idNum);
+          if (existing) {
+            byId.set(idNum, {
+              ...normalized,
+              ...existing,
+              fee: normalized.fee !== undefined ? normalized.fee : existing.fee,
+              therapyCatalog: (existing.therapyCatalog && existing.therapyCatalog.length) ? existing.therapyCatalog : normalized.therapyCatalog,
+              registrationNumber: normalized.registrationNumber || existing.registrationNumber || '',
+              platformCertId: normalized.platformCertId || existing.platformCertId || `VN-TH-${idNum}`
+            });
+          } else {
+            byId.set(idNum, normalized);
+          }
+        });
+      }
+    } catch (dbErr) {
+      console.warn('[Booking resolveTherapistsList DB fallback]', dbErr.message);
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
 exports.getTherapists = async (req, res) => {
   try {
-    if (pool && isPoolReady && isPoolReady()) {
-      try {
-        const result = await pool.query('SELECT * FROM therapists ORDER BY id ASC');
-        if (result.rowCount > 0) {
-          const dbTherapists = result.rows.map(normalizeTherapistRecord);
-          return res.json({ therapists: dbTherapists });
-        }
-      } catch (dbErr) {
-        console.warn('[Booking getTherapists DB fallback]', dbErr.message);
-      }
-    }
-    res.json({ therapists: getLocalTherapists() });
+    const therapists = await resolveTherapistsList();
+    res.json({ therapists });
   } catch (error) {
     console.error('Error fetching therapists:', error);
     res.status(500).json({ message: 'Error retrieving therapist list: ' + error.message });
@@ -100,10 +126,10 @@ exports.getAvailableSlots = async (req, res) => {
       return res.status(400).json({ message: 'Therapist ID and Date are required' });
     }
 
-    const tIdInt = parseInt(therapistId);
+    const tIdInt = Number(therapistId);
     const bookings = getLocalBookings();
     const bookedTimes = bookings
-      .filter(b => b.therapistId === tIdInt && b.date === date)
+      .filter(b => Number(b.therapistId) === tIdInt && b.date === date && b.status !== 'Cancelled')
       .map(b => b.timeSlot);
 
     const slotsStatus = timeSlots.map(time => ({
@@ -111,7 +137,7 @@ exports.getAvailableSlots = async (req, res) => {
       isAvailable: !bookedTimes.includes(time)
     }));
 
-    const therapists = getLocalTherapists();
+    const therapists = await resolveTherapistsList();
 
     res.json({
       date,
@@ -133,10 +159,12 @@ exports.bookSession = async (req, res) => {
       date, 
       timeSlot, 
       patientName, 
-      patientEmail, 
+      patientEmail,
+      patientPhone,
       therapyType,
       selectedTherapies,
       address,
+      promoCode,
       paymentMethod,
       paymentStatus,
       paymentId
@@ -148,8 +176,9 @@ exports.bookSession = async (req, res) => {
       });
     }
 
-    const tIdInt = parseInt(therapistId);
-    const therapist = getLocalTherapists().find(t => t.id === tIdInt);
+    const tIdInt = Number(therapistId);
+    const therapists = await resolveTherapistsList();
+    const therapist = therapists.find(t => Number(t.id) === tIdInt);
     if (!therapist) {
       return res.status(404).json({ message: `Therapist with ID ${therapistId} not found in database.` });
     }
@@ -159,9 +188,10 @@ exports.bookSession = async (req, res) => {
 
     const bookings = getLocalBookings();
     const isAlreadyBooked = bookings.some(b => 
-      b.therapistId === tIdInt && 
+      Number(b.therapistId) === tIdInt && 
       b.date === date && 
-      b.timeSlot === timeSlot
+      b.timeSlot === timeSlot &&
+      b.status !== 'Cancelled'
     );
 
     if (isAlreadyBooked) {
@@ -195,29 +225,76 @@ exports.bookSession = async (req, res) => {
     }
 
     const therapyTotal = resolvedTherapies.reduce((sum, item) => sum + item.price, 0);
-    const sessionFee = visitFee + therapyTotal;
+    const grossTotal = visitFee + therapyTotal;
+    const validPromo = promoCode ? validatePromoCodeForScope(promoCode, 'therapist') : null;
+    const discountAmount = validPromo ? Math.round((grossTotal * validPromo.discountPercent) / 100) : 0;
+    const sessionFee = Math.max(0, grossTotal - discountAmount);
     const summaryTherapyType = resolvedTherapies.length > 0
       ? resolvedTherapies.map(t => `${t.name} (₹${t.price})`).join(', ')
       : (therapyType || 'General Ayurvedic Consultation');
 
-    const finalPaymentMethod = paymentMethod || 'UPI Direct';
-    const finalPaymentStatus = paymentStatus || 'Paid';
+    const finalPaymentMethod = String(paymentMethod || 'UPI Direct').trim();
+    const isPayOnVisit = finalPaymentMethod.toLowerCase().includes('visit') || finalPaymentMethod.toLowerCase().includes('cash') || finalPaymentMethod.toLowerCase().includes('clinic');
+    const finalPaymentStatus = sessionFee === 0 ? 'Free' : (paymentStatus || (isPayOnVisit ? 'Pay on Visit' : 'Paid'));
     const finalPaymentId = paymentId || `UPI-TH-${Date.now()}`;
+    const bookingId = Date.now();
+    const cleanPatientPhone = String(patientPhone || '').trim();
+    const certId = therapist.registrationNumber || therapist.platformCertId || `VN-TH-${tIdInt}`;
+
+    const therapistSnapshot = {
+      id: tIdInt,
+      name: therapist.name,
+      avatar: therapist.avatar || 'assets/doctor_avatar.png',
+      phone: therapist.phone || '',
+      specialty: therapist.specialty || 'Certified Ayurvedic Therapist',
+      qualification: therapist.qualification || 'Certified Panchakarma Vaidya',
+      experience: therapist.experience || '10+ years',
+      registrationNumber: therapist.registrationNumber || '',
+      platformCertId: therapist.platformCertId || `VN-TH-${tIdInt}`,
+      therapies: therapist.therapies || []
+    };
+
+    const patientWaText = `Namaste ${String(patientName).trim()}! Your VedNidan Home Therapy Booking is CONFIRMED.\nTherapist: ${therapist.name} (Cert: ${certId}, Exp: ${therapistSnapshot.experience})\nContact: ${therapistSnapshot.phone || 'VedNidan Support'}\nTherapies: ${summaryTherapyType}\nSlot: ${date} at ${timeSlot}\nAmount: ₹${sessionFee} (${finalPaymentStatus})\nVisit OTP: ${otpCode} (Share ONLY when therapist reaches your address)\nBooking ID: #${bookingId}\nYou will receive another WhatsApp confirmation & live tracking link once the therapist accepts and leaves for your location.`;
+    const therapistWaText = `VedNidan Alert — New Home Therapy Booking!\nPatient: ${String(patientName).trim()}${cleanPatientPhone ? ' (' + cleanPatientPhone + ')' : ''}\nSlot: ${date} at ${timeSlot}\nTherapies: ${summaryTherapyType}\nAddress: ${sessionAddress}\nBooking ID: #${bookingId}\nPlease open Provider Portal to ACCEPT this booking so the patient receives confirmation.`;
+
+    const [patientWaLog, therapistWaLog] = await Promise.all([
+      sendWhatsAppNotification({
+        toPhone: cleanPatientPhone,
+        recipientRole: 'patient',
+        recipientName: String(patientName).trim(),
+        eventType: 'therapist_booking_confirmed',
+        message: patientWaText,
+        bookingId
+      }),
+      sendWhatsAppNotification({
+        toPhone: therapist.phone || '',
+        recipientRole: 'therapist',
+        recipientName: therapist.name,
+        eventType: 'therapist_booking_alert',
+        message: therapistWaText,
+        bookingId
+      })
+    ]);
 
     const newBooking = {
-      id: Date.now(),
+      id: bookingId,
       therapistId: tIdInt,
       therapistName: therapist.name,
       therapistCertId: therapist.platformCertId || `VN-TH-${tIdInt}`,
       therapistRegNo: therapist.registrationNumber || '',
+      therapistSnapshot,
       date,
       timeSlot,
-      patientName,
-      patientEmail,
+      patientName: String(patientName).trim(),
+      patientEmail: String(patientEmail).trim(),
+      patientPhone: cleanPatientPhone,
       therapyType: summaryTherapyType,
       selectedTherapies: resolvedTherapies,
       visitFee,
       therapyTotal,
+      originalAmount: grossTotal,
+      promoCode: validPromo ? validPromo.promoCode : '',
+      discountAmount,
       address: sessionAddress,
       amount: sessionFee,
       paymentMethod: finalPaymentMethod,
@@ -225,8 +302,15 @@ exports.bookSession = async (req, res) => {
       paymentId: finalPaymentId,
       status: "Confirmed",
       otpCode: otpCode,
+      liveLocation: null,
       feedback: "",
       rating: 5,
+      whatsappNotifications: {
+        patientWaUrl: patientWaLog.waUrl,
+        therapistWaUrl: therapistWaLog.waUrl,
+        patientDispatched: patientWaLog.dispatchedAuto,
+        therapistDispatched: therapistWaLog.dispatchedAuto
+      },
       bookedAt: new Date().toISOString()
     };
 

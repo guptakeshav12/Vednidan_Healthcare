@@ -10,6 +10,9 @@ const App = {
 
     // Initialize individual modules
     await Shop.init();
+    if (typeof HomeCarousel !== 'undefined') {
+      HomeCarousel.init();
+    }
     Cart.init();
     Doctor.init();
     Reader.init();
