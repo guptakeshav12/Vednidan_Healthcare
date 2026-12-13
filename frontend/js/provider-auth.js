@@ -347,13 +347,13 @@ function bindForgotEmailForm() {
       const notice = document.getElementById('otp-demo-notice');
       const demoOtpEl = document.getElementById('demo-otp-display');
       if (data.demoOtp && demoOtpEl) {
-        demoOtpEl.textContent = `Demo OTP: ${data.demoOtp}`;
+        demoOtpEl.textContent = `Verification OTP: ${data.demoOtp}`;
         notice.style.display = 'flex';
       }
 
       document.getElementById('forgot-step-email').style.display = 'none';
       document.getElementById('forgot-step-reset').style.display  = 'block';
-      showAuthToast('OTP sent! Check your email (or see demo code above).');
+      showAuthToast('OTP sent! Check your registered email or enter the verification code above.');
 
     } catch (err) {
       showAuthToast(err.message || 'Failed to send OTP.', 'error');
@@ -423,7 +423,7 @@ window.resendOtp = async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message);
     const demoOtpEl = document.getElementById('demo-otp-display');
-    if (data.demoOtp && demoOtpEl) demoOtpEl.textContent = `Demo OTP: ${data.demoOtp}`;
+    if (data.demoOtp && demoOtpEl) demoOtpEl.textContent = `Verification OTP: ${data.demoOtp}`;
     showAuthToast('A new OTP has been sent to your email.');
   } catch (err) {
     showAuthToast(err.message || 'Failed to resend OTP.', 'error');

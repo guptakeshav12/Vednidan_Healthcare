@@ -257,6 +257,12 @@
   margin-bottom: 20px;
 }
 
+.footer-social-links a:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(253, 230, 138, 0.6) !important;
+  transform: translateY(-2px);
+}
+
 .footer-links-col h4 {
   color: var(--surface);
   font-size: 16px;

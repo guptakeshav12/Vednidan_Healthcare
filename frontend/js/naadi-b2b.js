@@ -73,6 +73,13 @@ const NaadiQuiz = {
     this.renderQuestions();
   },
 
+  openPage() {
+    this.renderQuestions();
+    if (typeof App !== 'undefined' && App.navigateTo) {
+      App.navigateTo('naadi-page');
+    }
+  },
+
   renderQuestions() {
     const container = document.getElementById('naadi-questions-container');
     if (!container) return;

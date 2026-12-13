@@ -161,6 +161,32 @@ window.deleteDoctor = (id) => window.deleteDoctorCatalog(id);
 window.deleteTherapist = (id) => window.deleteTherapistCatalog(id);
 window.deleteProduct = (id) => window.deleteProductListing(id);
 
+// === THREE-BAR DRAWER NAVIGATION CONTROLS ===
+window.openAdminDrawer = () => {
+  const sidebar = document.getElementById('admin-sidebar');
+  const backdrop = document.getElementById('admin-sidebar-backdrop');
+  if (sidebar) sidebar.classList.add('open');
+  if (backdrop) backdrop.classList.add('active');
+};
+
+window.closeAdminDrawer = () => {
+  const sidebar = document.getElementById('admin-sidebar');
+  const backdrop = document.getElementById('admin-sidebar-backdrop');
+  if (sidebar) sidebar.classList.remove('open');
+  if (backdrop) backdrop.classList.remove('active');
+};
+
+window.toggleAdminDrawer = (event) => {
+  if (event) event.stopPropagation();
+  const sidebar = document.getElementById('admin-sidebar');
+  if (!sidebar) return;
+  if (sidebar.classList.contains('open')) {
+    window.closeAdminDrawer();
+  } else {
+    window.openAdminDrawer();
+  }
+};
+
 // Auto-detect backend URL: use /api if served from Express (port 5000), else full URL
 const ADMIN_API = (function() {
   const BACKEND_PORT = 5000;
@@ -191,10 +217,27 @@ const AdminApp = {
         this.switchTab(tabName);
       });
     });
+
+    // Clicking anywhere on page content / outside the drawer collapses it back to the 3-bar icon
+    document.addEventListener('click', (e) => {
+      const sidebar = document.getElementById('admin-sidebar');
+      const toggleBtn = document.getElementById('admin-drawer-toggle');
+      if (!sidebar || !sidebar.classList.contains('open')) return;
+      if (sidebar.contains(e.target)) return;
+      if (toggleBtn && toggleBtn.contains(e.target)) return;
+      window.closeAdminDrawer();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') window.closeAdminDrawer();
+    });
   },
 
   switchTab(tabName) {
     this.activeTab = tabName;
+    if (typeof window.closeAdminDrawer === 'function') {
+      window.closeAdminDrawer();
+    }
     
     // Update active tab class in Sidebar UI
     document.querySelectorAll('.admin-menu-item').forEach(item => {

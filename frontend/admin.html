@@ -11,19 +11,27 @@
   <!-- Remix Icons -->
   <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
   <!-- Custom Stylesheets -->
-  <link rel="stylesheet" href="css/admin.css?v=20261130_05">
+  <link rel="stylesheet" href="css/admin.css?v=20261213_01">
   <link rel="icon" type="image/jpeg" href="assets/vednidan-logo.jpg">
 </head>
 <body class="admin-body">
 
-  <!-- ===== SIDEBAR NAVIGATION ===== -->
-  <aside class="admin-sidebar">
-    <div class="admin-logo">
-      <img src="assets/vednidan-logo-transparent.png" alt="VedNidan" style="width:34px; height:auto; object-fit:contain; background:white; padding:2px; border-radius:6px;">
-      <div style="line-height:1.15;">
-        <div style="font-weight:800; font-size:15px; font-family:sans-serif;"><span style="color:#4ade80;">Ved</span><span style="color:#fbbf24;">nidan</span></div>
-        <div style="font-size:8px; color:#94a3b8; letter-spacing:1px; text-transform:uppercase; font-weight:700;">Healthcare Control</div>
+  <!-- Drawer Backdrop (click anywhere outside to collapse menu back into 3-bar toggle) -->
+  <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop" onclick="closeAdminDrawer()"></div>
+
+  <!-- ===== COLLAPSIBLE THREE-BAR DRAWER NAVIGATION ===== -->
+  <aside class="admin-sidebar" id="admin-sidebar">
+    <div class="admin-logo" style="justify-content:space-between;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <img src="assets/vednidan-logo-transparent.png" alt="VedNidan" style="width:34px; height:auto; object-fit:contain; background:white; padding:2px; border-radius:6px;">
+        <div style="line-height:1.15;">
+          <div style="font-weight:800; font-size:15px; font-family:sans-serif;"><span style="color:#4ade80;">Ved</span><span style="color:#fbbf24;">nidan</span></div>
+          <div style="font-size:8px; color:#94a3b8; letter-spacing:1px; text-transform:uppercase; font-weight:700;">Healthcare Control</div>
+        </div>
       </div>
+      <button type="button" class="admin-drawer-close-btn" onclick="closeAdminDrawer()" aria-label="Close Navigation Menu" title="Close Menu">
+        <i class="ri-close-line"></i>
+      </button>
     </div>
     
     <ul class="admin-menu">
@@ -86,9 +94,14 @@
     
     <!-- Top Header -->
     <header class="admin-header">
-      <div class="admin-title-desc">
-        <h1 id="admin-current-view-title">Dashboard Overview</h1>
-        <p id="admin-current-view-desc">Monitor sales, orders, and customer appointments in real time.</p>
+      <div class="admin-header-left">
+        <button type="button" class="admin-drawer-toggle-btn" id="admin-drawer-toggle" onclick="toggleAdminDrawer(event)" aria-label="Toggle Navigation Menu" title="Menu">
+          <i class="ri-menu-line"></i>
+        </button>
+        <div class="admin-title-desc">
+          <h1 id="admin-current-view-title">Dashboard Overview</h1>
+          <p id="admin-current-view-desc">Monitor sales, orders, and customer appointments in real time.</p>
+        </div>
       </div>
       
       <div class="admin-header-actions" id="admin-header-actions-container">
@@ -1116,6 +1129,6 @@
     </div>
   </div>
 
-  <script src="js/admin-app.js?v=20261212_01"></script>
+  <script src="js/admin-app.js?v=20261213_01"></script>
 </body>
 </html>
