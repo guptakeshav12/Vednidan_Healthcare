@@ -609,17 +609,21 @@ const TherapistBooking = {
 
     if (typeof BookingPaymentModal !== 'undefined') {
       BookingPaymentModal.open({
+        mode: 'therapist',
         title: 'Therapy Session Fee',
         specialistName: `${therapist.name} (${therapyTypeSummary})`,
         slotText: `${dateFormatted} at ${this.selectedTimeSlot}`,
         amount: totalFee,
-        clinicLabel: 'Pay on Visit',
+        clinicLabel: 'Cash on Visit',
+        patientName,
+        patientEmail,
+        patientPhone,
         onConfirmed: async (paymentInfo) => {
           await this.executeTherapistBookingWithPayment(paymentInfo, patientName, patientEmail, patientPhone, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted);
         }
       });
     } else {
-      this.executeTherapistBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: totalFee }, patientName, patientEmail, patientPhone, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted)
+      this.executeTherapistBookingWithPayment({ paymentMethod: 'UPI QR', paymentStatus: 'Paid', amount: totalFee }, patientName, patientEmail, patientPhone, address, concern, therapyTypeSummary, therapist, totalFee, dateFormatted)
         .catch(err => showToast(err.message || 'Error scheduling therapy session', 'error'));
     }
   },

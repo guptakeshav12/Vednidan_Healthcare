@@ -1,4 +1,5 @@
-// BookingPaymentModal — Multi-Mode Payment Controller (UPI QR, Card, Net Banking, Pay at Clinic / On Visit)
+// BookingPaymentModal — Doctor (Online QR Only) & Therapist (Online QR + Cash on Visit)
+// Auto-detects Razorpay Dynamic QR completion & redirects straight to Confirmation
 // VedNidan Healthcare
 
 window.BookingPaymentModal = {
@@ -6,40 +7,17 @@ window.BookingPaymentModal = {
   _currentData: null,
   _isProcessing: false,
   _activeTab: 'upi',
-  _resolvedUpiId: null,
+  _mode: 'doctor',
+  _pollTimer: null,
+  _qrSession: null,
+  _resolvedUpiId: '9772915042icici@ybl',
   _resolvedUpiName: 'VedNidan Healthcare',
 
-  async getMerchantConfig() {
-    const fallbackId = (typeof COMPANY_UPI_ID !== 'undefined' && COMPANY_UPI_ID) ? COMPANY_UPI_ID : '9772915042icici@ybl';
-    const fallbackName = (typeof COMPANY_UPI_NAME !== 'undefined' && COMPANY_UPI_NAME) ? COMPANY_UPI_NAME : 'VedNidan Healthcare';
-
-    try {
-      const res = await fetch(`${window.API_BASE || '/api'}/admin/public-config?t=${Date.now()}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.upiId && String(data.upiId).includes('@')) {
-          this._resolvedUpiId = String(data.upiId).trim();
-          this._resolvedUpiName = String(data.merchantName || fallbackName).trim();
-          return { upiId: this._resolvedUpiId, upiName: this._resolvedUpiName };
-        }
-      }
-    } catch (e) {
-      // Fallback safely to static config
+  stopPolling() {
+    if (this._pollTimer) {
+      clearInterval(this._pollTimer);
+      this._pollTimer = null;
     }
-
-    this._resolvedUpiId = this._resolvedUpiId || fallbackId;
-    this._resolvedUpiName = fallbackName;
-    return { upiId: this._resolvedUpiId, upiName: this._resolvedUpiName };
-  },
-
-  buildUpiUrl(upiId, upiName, amount, rawNote) {
-    const cleanAmt = Math.max(1, Number(amount) || 0).toFixed(2);
-    const cleanNote = String(rawNote || 'VedNidan Booking')
-      .replace(/[^a-zA-Z0-9 ]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 32) || 'VedNidan Booking';
-    return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${cleanAmt}&cu=INR&tn=${encodeURIComponent(cleanNote)}`;
   },
 
   setErrorBanner(msg) {
@@ -55,10 +33,12 @@ window.BookingPaymentModal = {
   },
 
   switchTab(tab) {
+    // Doctor consultation allows ONLY Online QR Code
+    if (this._mode === 'doctor') tab = 'upi';
     this._activeTab = tab;
     this.setErrorBanner('');
 
-    const tabs = ['upi', 'card', 'net', 'clinic'];
+    const tabs = ['upi', 'clinic'];
     tabs.forEach(t => {
       const btn = document.getElementById(`bk-tab-${t}`);
       const content = document.getElementById(`bk-content-${t}`);
@@ -78,18 +58,6 @@ window.BookingPaymentModal = {
         content.style.display = (t === tab) ? 'block' : 'none';
       }
     });
-  },
-
-  fillDemoCard() {
-    const num = document.getElementById('bk-card-number-input');
-    const name = document.getElementById('bk-card-name-input');
-    const exp = document.getElementById('bk-card-exp-input');
-    const cvv = document.getElementById('bk-card-cvv-input');
-    if (num) num.value = '4532 8901 2345 6789';
-    if (name) name.value = (typeof Auth !== 'undefined' && Auth.currentUser?.name) ? Auth.currentUser.name : 'VedNidan Patient';
-    if (exp) exp.value = '12/28';
-    if (cvv) cvv.value = '888';
-    if (typeof showToast === 'function') showToast('Test card details filled!', 'info');
   },
 
   async copyUpiId() {
@@ -112,12 +80,14 @@ window.BookingPaymentModal = {
   },
 
   /**
-   * Open the Multi-Mode Payment Modal (or confirm directly if amount is ₹0)
+   * Open Payment Modal:
+   * - mode === 'doctor'    => Single option: Online QR Code ONLY
+   * - mode === 'therapist' => Two options: Online QR Code OR Cash on Visit
    */
-  async open({ title, specialistName, slotText, amount, clinicLabel, onConfirmed }) {
+  async open({ mode = 'doctor', title, specialistName, slotText, amount, clinicLabel, patientName, patientEmail, patientPhone, onConfirmed }) {
+    this.stopPolling();
     const numericAmount = Math.max(0, Math.round(Number(amount) || 0));
 
-    // NPCI UPI QR rejects ₹0; confirm free bookings directly without forcing ₹0 QR payment
     if (numericAmount <= 0 && typeof onConfirmed === 'function') {
       try {
         await onConfirmed({
@@ -132,113 +102,265 @@ window.BookingPaymentModal = {
       return;
     }
 
+    this._mode = mode;
     this._currentCallback = onConfirmed;
-    this._currentData = { title, specialistName, slotText, amount: numericAmount };
+    this._currentData = { mode, title, specialistName, slotText, amount: numericAmount, patientName, patientEmail, patientPhone };
     this._isProcessing = false;
+    this._qrSession = null;
 
     const modal = document.getElementById('booking-payment-modal-backdrop');
+    const mainBody = document.getElementById('bk-payment-main-body');
+    const successState = document.getElementById('bk-payment-success-state');
+    const tabsRow = document.getElementById('bk-tabs-row');
+    const clinicBtn = document.getElementById('bk-tab-clinic');
     if (!modal) return;
+
+    if (mainBody) mainBody.style.display = 'block';
+    if (successState) successState.style.display = 'none';
+
+    // Doctor: Single Online QR option only; Therapist: Online QR + Cash on Visit
+    if (tabsRow) {
+      tabsRow.style.display = mode === 'doctor' ? 'none' : 'grid';
+    }
+    if (clinicBtn) {
+      clinicBtn.style.display = mode === 'doctor' ? 'none' : 'block';
+    }
 
     this.setErrorBanner('');
     this.switchTab('upi');
-    this.setConfirmButtonsDisabled(false);
+    this.setCashButtonDisabled(false);
 
     const titleEl = document.getElementById('bk-pay-modal-title');
     const amtDisplay = document.getElementById('bk-pay-amount-display');
     const qrAmtText = document.getElementById('bk-pay-qr-amount-text');
     const sumLine1 = document.getElementById('bk-pay-summary-line1');
     const sumLine2 = document.getElementById('bk-pay-summary-line2');
-    const upiIdDisplay = document.getElementById('bk-upi-id-display');
     const clinicTabLabel = document.getElementById('bk-tab-clinic-label');
-    const appLink = document.getElementById('bk-upi-app-link');
+    const utrInput = document.getElementById('bk-utr-input');
 
     if (titleEl) titleEl.textContent = title || 'Appointment Fee';
     if (amtDisplay) amtDisplay.textContent = `₹${numericAmount}`;
     if (qrAmtText) qrAmtText.textContent = numericAmount;
     if (sumLine1) sumLine1.textContent = specialistName || 'Ayurvedic Specialist';
     if (sumLine2) sumLine2.textContent = slotText || 'Selected Slot';
-    if (clinicTabLabel) clinicTabLabel.textContent = clinicLabel || 'Pay at Clinic';
+    if (clinicTabLabel) clinicTabLabel.textContent = clinicLabel || 'Cash on Visit';
+    if (utrInput) utrInput.value = '';
 
     modal.style.display = 'flex';
+    await this.initializeQrSession(numericAmount, title || 'VedNidan Booking', patientName, patientEmail, patientPhone);
+  },
 
-    const { upiId, upiName } = await this.getMerchantConfig();
-    if (upiIdDisplay) upiIdDisplay.textContent = upiId;
-
-    const upiUrl = this.buildUpiUrl(upiId, upiName, numericAmount, title || 'VedNidan Booking');
-    if (appLink) {
-      appLink.href = upiUrl;
-    }
-
+  async initializeQrSession(amount, description, customerName, customerEmail, customerPhone) {
     const qrContainer = document.getElementById('bk-upi-qr-container');
+    const statusBanner = document.getElementById('bk-qr-status-banner');
+    const rzpBox = document.getElementById('bk-rzp-checkout-box');
+    const utrBox = document.getElementById('bk-utr-verify-box');
+    const upiIdDisplay = document.getElementById('bk-upi-id-display');
+    const appLink = document.getElementById('bk-upi-app-link');
+
+    if (rzpBox) rzpBox.style.display = 'none';
+    if (utrBox) utrBox.style.display = 'none';
     if (qrContainer) {
-      qrContainer.innerHTML = '';
-      if (typeof QRCode !== 'undefined') {
-        try {
-          new QRCode(qrContainer, {
-            text: upiUrl,
-            width: 150,
-            height: 150,
-            colorDark: '#0f172a',
-            colorLight: '#ffffff',
-            correctLevel: QRCode.CorrectLevel.M
-          });
-        } catch (e) {
-          qrContainer.innerHTML = `<div style="font-size:12px;padding:15px;color:#16a34a;">Pay to UPI:<br><strong>${upiId}</strong></div>`;
-        }
-      } else {
-        qrContainer.innerHTML = `<div style="font-size:12px;padding:15px;color:#16a34a;">Pay to UPI:<br><strong>${upiId}</strong></div>`;
-      }
+      qrContainer.innerHTML = `<div style="padding:55px 15px;font-size:12px;color:#15803d;"><i class="ri-loader-4-line ri-spin" style="font-size:24px;display:block;margin-bottom:6px;"></i>Generating QR Code...</div>`;
     }
-  },
 
-  setConfirmButtonsDisabled(disabled, loadingText = null) {
-    const configs = [
-      { id: 'bk-confirm-pay-btn', defaultHtml: '<i class="ri-checkbox-circle-fill" style="font-size: 19px;"></i> I Have Paid &mdash; Confirm Booking' },
-      { id: 'bk-confirm-card-btn', defaultHtml: '<i class="ri-lock-line"></i> Pay &amp; Confirm Booking via Card' },
-      { id: 'bk-confirm-net-btn', defaultHtml: '<i class="ri-bank-line"></i> Pay &amp; Confirm via Net Banking' },
-      { id: 'bk-confirm-clinic-btn', defaultHtml: '<i class="ri-calendar-check-line"></i> Reserve Slot &amp; Pay Later' }
-    ];
-    configs.forEach(({ id, defaultHtml }) => {
-      const btn = document.getElementById(id);
-      if (!btn) return;
-      btn.disabled = disabled;
-      btn.style.opacity = disabled ? '0.7' : '1';
-      btn.innerHTML = disabled && loadingText
-        ? `<i class="ri-loader-4-line ri-spin"></i> ${loadingText}`
-        : defaultHtml;
-    });
-  },
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/payment/create-qr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount,
+          referenceType: this._mode,
+          description,
+          customerName,
+          customerEmail,
+          customerPhone
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Unable to generate payment QR');
 
-  async onPaidClicked(selectedMethod = 'UPI Direct') {
-    if (this._isProcessing) return;
+      this._qrSession = data;
 
-    this.setErrorBanner('');
-
-    if (selectedMethod === 'Card') {
-      const num = (document.getElementById('bk-card-number-input')?.value || '').replace(/\s+/g, '');
-      if (num.length < 13) {
-        const msg = 'Please enter a valid card number (or click "Fill Test Card").';
-        this.setErrorBanner(msg);
-        if (typeof showToast === 'function') showToast(msg, 'warning');
+      if (data.mode === 'live_razorpay_qr') {
+        if (qrContainer) {
+          qrContainer.innerHTML = `<img src="${data.imageUrl}" alt="Scan & Pay QR" style="width:170px;height:170px;object-fit:contain;display:block;">`;
+        }
+        if (statusBanner) {
+          statusBanner.style.display = 'block';
+          statusBanner.innerHTML = `<i class="ri-loader-4-line ri-spin"></i> Waiting for QR payment... Automatically redirects once paid.`;
+        }
+        this.startQrStatusPolling(data.qrId, data.pollIntervalMs || 2500);
         return;
       }
+
+      if (data.mode === 'live_razorpay_checkout') {
+        if (qrContainer) {
+          qrContainer.innerHTML = `<div style="padding:30px 10px;font-size:12px;color:#0f172a;"><i class="ri-qr-scan-2-line" style="font-size:38px;color:#16a34a;display:block;margin-bottom:6px;"></i>Click below to open Live Razorpay UPI QR</div>`;
+        }
+        if (statusBanner) statusBanner.style.display = 'none';
+        if (rzpBox) rzpBox.style.display = 'block';
+        this.launchRazorpayCheckout();
+        return;
+      }
+
+      // Merchant UPI QR + 12-digit UTR mode (until Razorpay keys are configured in Render)
+      this._resolvedUpiId = data.upiId || this._resolvedUpiId;
+      this._resolvedUpiName = data.merchantName || this._resolvedUpiName;
+      if (upiIdDisplay) upiIdDisplay.textContent = this._resolvedUpiId;
+      if (appLink) appLink.href = data.upiUrl;
+      if (statusBanner) statusBanner.style.display = 'none';
+      if (utrBox) utrBox.style.display = 'block';
+
+      this.renderQrCanvas(qrContainer, data.upiUrl, this._resolvedUpiId);
+    } catch (err) {
+      this.setErrorBanner(err.message || 'Failed to initialize QR payment.');
+    }
+  },
+
+  renderQrCanvas(container, upiUrl, fallbackUpiId) {
+    if (!container) return;
+    container.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      try {
+        new QRCode(container, {
+          text: upiUrl,
+          width: 170,
+          height: 170,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        return;
+      } catch (e) {
+        // fallback below
+      }
+    }
+    container.innerHTML = `<div style="font-size:12px;padding:18px;color:#16a34a;">Pay to UPI:<br><strong>${fallbackUpiId}</strong></div>`;
+  },
+
+  startQrStatusPolling(qrId, intervalMs = 2500) {
+    this.stopPolling();
+    this._pollTimer = setInterval(async () => {
+      if (this._isProcessing || !qrId) return;
+      try {
+        const res = await fetch(`${window.API_BASE || '/api'}/payment/qr-status/${encodeURIComponent(qrId)}?t=${Date.now()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.paid) {
+          this.stopPolling();
+          await this.completePaymentAndRedirect({
+            paymentMethod: data.paymentMethod || 'UPI QR (Verified)',
+            paymentStatus: 'Paid',
+            amount: this._currentData ? Number(this._currentData.amount) : 0,
+            paymentId: data.paymentId || qrId
+          });
+        }
+      } catch (e) {
+        // keep polling quietly
+      }
+    }, intervalMs);
+  },
+
+  launchRazorpayCheckout() {
+    const sess = this._qrSession;
+    if (!sess || sess.mode !== 'live_razorpay_checkout') return;
+    if (typeof Razorpay === 'undefined') {
+      this.setErrorBanner('Razorpay Checkout SDK could not be loaded. Please check your connection and retry.');
+      return;
     }
 
-    let methodLabel = selectedMethod;
-    if (selectedMethod === 'Net Banking') {
-      const bank = document.querySelector('input[name="bk_selected_bank"]:checked')?.value;
-      methodLabel = bank ? `Net Banking (${bank})` : 'Net Banking';
-    } else if (selectedMethod === 'Pay at Clinic') {
-      const clinicText = document.getElementById('bk-tab-clinic-label')?.textContent?.trim();
-      methodLabel = clinicText || 'Pay at Clinic';
+    const rzp = new Razorpay({
+      key: sess.keyId,
+      amount: sess.amount,
+      currency: sess.currency || 'INR',
+      name: sess.merchantName || 'VedNidan Healthcare',
+      description: sess.description || 'Consultation / Therapy Payment',
+      order_id: sess.orderId,
+      config: {
+        display: {
+          blocks: {
+            upi: { name: 'Pay via UPI QR / Apps', instruments: [{ method: 'upi' }] }
+          },
+          sequence: ['block.upi'],
+          preferences: { show_default_blocks: true }
+        }
+      },
+      prefill: {
+        name: this._currentData?.patientName || '',
+        email: this._currentData?.patientEmail || '',
+        contact: this._currentData?.patientPhone || ''
+      },
+      theme: { color: '#16a34a' },
+      handler: async (response) => {
+        try {
+          const vRes = await fetch(`${window.API_BASE || '/api'}/payment/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...response, method: 'UPI QR (Razorpay)' })
+          });
+          const vData = await vRes.json();
+          if (!vRes.ok || !vData.success) throw new Error(vData.message || 'Signature verification failed');
+
+          await this.completePaymentAndRedirect({
+            paymentMethod: vData.paymentMethod || 'UPI QR (Razorpay)',
+            paymentStatus: 'Paid',
+            amount: this._currentData ? Number(this._currentData.amount) : 0,
+            paymentId: vData.transactionId || response.razorpay_payment_id
+          });
+        } catch (err) {
+          this.setErrorBanner(err.message || 'Payment verification failed.');
+        }
+      }
+    });
+    rzp.open();
+  },
+
+  async verifyUtrAndConfirm() {
+    if (this._isProcessing) return;
+    this.setErrorBanner('');
+    const utrInput = document.getElementById('bk-utr-input');
+    const utr = String(utrInput?.value || '').replace(/\s+/g, '').trim();
+    const btn = document.getElementById('bk-verify-utr-btn');
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Verifying...';
     }
 
-    const isPayLater = methodLabel.toLowerCase().includes('clinic') || methodLabel.toLowerCase().includes('visit');
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/payment/verify-utr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utr })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Invalid 12-digit UTR reference');
+
+      await this.completePaymentAndRedirect({
+        paymentMethod: data.paymentMethod || 'UPI QR (UTR Verified)',
+        paymentStatus: 'Paid',
+        amount: this._currentData ? Number(this._currentData.amount) : 0,
+        paymentId: data.paymentId
+      });
+    } catch (err) {
+      this.setErrorBanner(err.message || 'UTR verification failed.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = 'Verify UTR &amp; Confirm';
+      }
+    }
+  },
+
+  async confirmCashOnVisit() {
+    if (this._isProcessing || this._mode === 'doctor') return;
+    this.setErrorBanner('');
     const paymentInfo = {
-      paymentMethod: methodLabel,
-      paymentStatus: isPayLater ? methodLabel : 'Paid',
+      paymentMethod: 'Cash on Visit',
+      paymentStatus: 'Cash Due on Visit',
       amount: this._currentData ? Number(this._currentData.amount) : 0,
-      paymentId: (isPayLater ? 'CLINIC-BK-' : 'PAY-BK-') + Date.now()
+      paymentId: 'CASH-TH-' + Date.now()
     };
 
     if (typeof this._currentCallback !== 'function') {
@@ -247,9 +369,41 @@ window.BookingPaymentModal = {
     }
 
     this._isProcessing = true;
-    this.setConfirmButtonsDisabled(true, 'Confirming your slot...');
+    this.setCashButtonDisabled(true, 'Confirming Booking...');
 
     try {
+      await this._currentCallback(paymentInfo);
+      const modal = document.getElementById('booking-payment-modal-backdrop');
+      if (modal) modal.style.display = 'none';
+      this._currentCallback = null;
+      this.stopPolling();
+      if (typeof showToast === 'function') {
+        showToast(`Booking confirmed! Therapist will collect ₹${paymentInfo.amount} cash before starting therapy.`, 'success');
+      }
+    } catch (err) {
+      const errMsg = err?.message || 'Booking confirmation failed. Please try again.';
+      this.setErrorBanner(errMsg);
+      if (typeof showToast === 'function') showToast(errMsg, 'error');
+    } finally {
+      this._isProcessing = false;
+      this.setCashButtonDisabled(false);
+    }
+  },
+
+  async completePaymentAndRedirect(paymentInfo) {
+    if (this._isProcessing || typeof this._currentCallback !== 'function') return;
+    this._isProcessing = true;
+    this.stopPolling();
+
+    const mainBody = document.getElementById('bk-payment-main-body');
+    const successState = document.getElementById('bk-payment-success-state');
+    const msgEl = document.getElementById('bk-success-redirect-msg');
+    if (mainBody) mainBody.style.display = 'none';
+    if (successState) successState.style.display = 'block';
+    if (msgEl) msgEl.textContent = `Payment of ₹${paymentInfo.amount} successful! Redirecting automatically to confirmation...`;
+
+    try {
+      await new Promise(r => setTimeout(r, 850));
       await this._currentCallback(paymentInfo);
 
       const modal = document.getElementById('booking-payment-modal-backdrop');
@@ -257,25 +411,30 @@ window.BookingPaymentModal = {
       this._currentCallback = null;
 
       if (typeof showToast === 'function') {
-        showToast(
-          isPayLater
-            ? `Slot reserved! Pay ₹${paymentInfo.amount} at consultation.`
-            : `Payment of ₹${paymentInfo.amount} confirmed! Slot booked.`,
-          'success'
-        );
+        showToast(`Payment of ₹${paymentInfo.amount} successful! Booking confirmed.`, 'success');
       }
     } catch (err) {
-      const errMsg = err?.message || 'Booking confirmation failed. Please check your details and try again.';
-      this.setErrorBanner(errMsg);
-      if (typeof showToast === 'function') showToast(errMsg, 'error');
+      if (mainBody) mainBody.style.display = 'block';
+      if (successState) successState.style.display = 'none';
+      this.setErrorBanner(err?.message || 'Booking confirmation failed.');
     } finally {
       this._isProcessing = false;
-      this.setConfirmButtonsDisabled(false);
     }
+  },
+
+  setCashButtonDisabled(disabled, loadingText = null) {
+    const btn = document.getElementById('bk-confirm-clinic-btn');
+    if (!btn) return;
+    btn.disabled = disabled;
+    btn.style.opacity = disabled ? '0.7' : '1';
+    btn.innerHTML = disabled && loadingText
+      ? `<i class="ri-loader-4-line ri-spin"></i> ${loadingText}`
+      : '<i class="ri-calendar-check-line"></i> Confirm Booking (Cash on Visit)';
   },
 
   close(isSuccess = false) {
     if (this._isProcessing) return;
+    this.stopPolling();
     const modal = document.getElementById('booking-payment-modal-backdrop');
     if (modal) modal.style.display = 'none';
     this._currentCallback = null;

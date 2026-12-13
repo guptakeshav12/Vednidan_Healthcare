@@ -1298,14 +1298,14 @@
   <div id="payment-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 999999; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); opacity: 1 !important; visibility: visible !important; overflow-y: auto; padding: 16px;">
     <div class="payment-modal" style="background: white; border-radius: 14px; width: 560px; max-width: 95%; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
       
-      <!-- Razorpay Header -->
+      <!-- Payment Gateway Header -->
       <div style="background: linear-gradient(135deg, #0c2340 0%, #173860 100%); color: white; padding: 18px 24px; position: relative; display: flex; justify-content: space-between; align-items: center;">
         <div style="display: flex; align-items: center; gap: 14px;">
           <img src="assets/vednidan-logo-transparent.png" alt="VedNidan" style="width: 44px; height: 44px; object-fit: contain; border-radius: 50%; background: white; padding: 2px; flex-shrink: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.3);">
           <div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span style="background: #16a34a; color: white; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.5px;">UPI DIRECT</span>
-              <span style="font-size: 13px; opacity: 0.9; font-weight: 600;">VedNidan Healthcare — Secure Payment</span>
+              <span style="background: #16a34a; color: white; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; letter-spacing: 0.5px;">SECURE QR &amp; COD</span>
+              <span style="font-size: 13px; opacity: 0.9; font-weight: 600;">VedNidan Healthcare — Medicine Checkout</span>
             </div>
             <div style="display: flex; align-items: baseline; gap: 8px; margin-top: 4px;">
               <span style="font-size: 13px; opacity: 0.7;">Amount to Pay:</span>
@@ -1320,178 +1320,117 @@
 
       <!-- Trust Badges -->
       <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 8px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b;">
-        <span><i class="ri-shield-check-fill" style="color: #16a34a; vertical-align: middle;"></i> UPI Direct — Zero Gateway Fees</span>
-        <span><i class="ri-lock-2-line" style="vertical-align: middle;"></i> Instant Bank Credit</span>
+        <span><i class="ri-shield-check-fill" style="color: #16a34a; vertical-align: middle;"></i> Verified QR Pay or Cash on Delivery</span>
+        <span><i class="ri-lock-2-line" style="vertical-align: middle;"></i> Instant Order Confirmation</span>
       </div>
 
       <!-- Main Payment Container -->
       <div id="payment-main-body" style="padding: 20px 24px;">
         
-        <!-- Payment Mode Selectors -->
-        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px;">
-          <button type="button" class="pay-tab-btn active-tab" id="tab-upi" onclick="Cart.switchPayTab('upi')" style="padding: 10px 6px; border: 2px solid #2b84ea; border-radius: 8px; background: #f0f7ff; cursor: pointer; text-align: center; transition: all 0.2s;">
-            <i class="ri-qr-code-line" style="font-size: 20px; color: #2b84ea; display: block; margin-bottom: 4px;"></i>
-            <span style="font-size: 11px; font-weight: 700; color: #0c2340; display: block;">UPI / QR</span>
+        <!-- Payment Mode Selectors (ONLY 2 Options: Online QR & Cash on Delivery) -->
+        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px;">
+          <button type="button" class="pay-tab-btn active-tab" id="tab-upi" onclick="Cart.switchPayTab('upi')" style="padding: 12px 10px; border: 2px solid #16a34a; border-radius: 10px; background: #f0fdf4; cursor: pointer; text-align: center; transition: all 0.2s;">
+            <i class="ri-qr-code-line" style="font-size: 22px; color: #16a34a; display: block; margin-bottom: 4px;"></i>
+            <span style="font-size: 12px; font-weight: 700; color: #0c2340; display: block;">Online QR Code</span>
           </button>
-          <button type="button" class="pay-tab-btn" id="tab-card" onclick="Cart.switchPayTab('card')" style="padding: 10px 6px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center; transition: all 0.2s;">
-            <i class="ri-bank-card-line" style="font-size: 20px; color: #64748b; display: block; margin-bottom: 4px;"></i>
-            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Card</span>
-          </button>
-          <button type="button" class="pay-tab-btn" id="tab-net" onclick="Cart.switchPayTab('net')" style="padding: 10px 6px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center; transition: all 0.2s;">
-            <i class="ri-bank-line" style="font-size: 20px; color: #64748b; display: block; margin-bottom: 4px;"></i>
-            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Net Banking</span>
-          </button>
-          <button type="button" class="pay-tab-btn" id="tab-cod" onclick="Cart.switchPayTab('cod')" style="padding: 10px 6px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center; transition: all 0.2s;">
-            <i class="ri-money-rupee-circle-line" style="font-size: 20px; color: #64748b; display: block; margin-bottom: 4px;"></i>
-            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Cash on Delivery</span>
+          <button type="button" class="pay-tab-btn" id="tab-cod" onclick="Cart.switchPayTab('cod')" style="padding: 12px 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: white; cursor: pointer; text-align: center; transition: all 0.2s;">
+            <i class="ri-money-rupee-circle-line" style="font-size: 22px; color: #64748b; display: block; margin-bottom: 4px;"></i>
+            <span style="font-size: 12px; font-weight: 600; color: #64748b; display: block;">Cash on Delivery</span>
           </button>
         </div>
 
-                <!-- 1. UPI / QR Code Tab Content — DIRECT UPI (Zero Gateway Fees) -->
+        <!-- 1. Online QR Code Tab Content -->
         <div id="content-upi" class="pay-tab-content" style="display: block;">
-
-          <!-- QR Code Section -->
-          <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 12px; padding: 18px; margin-bottom: 14px; text-align: center;">
+          <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 12px; padding: 18px; margin-bottom: 12px; text-align: center;">
             <div style="font-size: 13px; font-weight: 800; color: #15803d; margin-bottom: 2px;">
-              <i class="ri-qr-code-line"></i> Scan &amp; Pay Directly — &#x20B9;<span id="upi-qr-amount-display">0</span>
+              <i class="ri-qr-code-line"></i> Scan &amp; Pay Online — &#x20B9;<span id="upi-qr-amount-display">0</span>
             </div>
-            <div style="font-size: 11px; color: #4b5563; margin-bottom: 14px;">Money goes <strong>instantly</strong> to VedNidan account &bull; Zero fees</div>
+            <div style="font-size: 11px; color: #4b5563; margin-bottom: 12px;">Scan with GPay, PhonePe, Paytm or any UPI App</div>
 
-            <!-- Dynamic QR Code renders here via QRCode.js -->
-            <div id="upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 160px; min-height: 160px; vertical-align: top;"></div>
+            <!-- Dynamic QR Code renders here (Razorpay QR img or QRCode.js) -->
+            <div id="upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 170px; min-height: 170px; vertical-align: top;"></div>
 
-            <!-- UPI ID display + Copy & App Launch -->
-            <div style="background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center;">
-              <div style="text-align: left;">
-                <div style="font-size: 10px; color: #64748b; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;">Pay To UPI ID</div>
-                <div id="upi-id-display" style="font-size: 14px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px; font-family: monospace;">Loading...</div>
-              </div>
-              <button type="button" onclick="Cart.copyUpiId()" style="background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;">
-                <i class="ri-file-copy-line"></i> Copy
+            <!-- Live Gateway Auto-Polling Status -->
+            <div id="cart-qr-status-banner" style="background: #ffffff; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #15803d; font-weight: 700; margin-bottom: 10px;">
+              <i class="ri-loader-4-line ri-spin"></i> Waiting for QR payment... Page redirects automatically once paid.
+            </div>
+
+            <!-- Razorpay Checkout Button (shown if account uses Standard Checkout) -->
+            <div id="cart-rzp-checkout-box" style="display:none;margin-bottom:10px;">
+              <button type="button" id="cart-rzp-open-btn" onclick="Cart.launchRazorpayCheckout()" style="width:100%;background:#1d4ed8;color:#fff;border:none;padding:12px;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">
+                <i class="ri-qr-scan-2-line"></i> Pay Now via Razorpay UPI QR
               </button>
-              <a id="cart-upi-app-link" href="#" style="background: #0f172a; color: white; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
-                <i class="ri-smartphone-line"></i> Open UPI App
-              </a>
+            </div>
+
+            <!-- Merchant VPA Details & 12-Digit UTR Verification (active only if Razorpay keys are not yet configured on server) -->
+            <div id="cart-utr-verify-box" style="display: none; text-align: left; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin-top: 8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed #e2e8f0;">
+                <div>
+                  <div style="font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase;">Merchant UPI ID</div>
+                  <div id="upi-id-display" style="font-size: 13px; font-weight: 800; color: #0f172a; font-family: monospace;">Loading...</div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" onclick="Cart.copyUpiId()" style="background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 6px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                    <i class="ri-file-copy-line"></i> Copy
+                  </button>
+                  <a id="cart-upi-app-link" href="#" style="background: #0f172a; color: white; border-radius: 6px; padding: 5px 9px; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                    <i class="ri-smartphone-line"></i> Open App
+                  </a>
+                </div>
+              </div>
+              <label for="cart-utr-input" style="display:block;font-size:11px;font-weight:700;color:#0f172a;margin-bottom:6px;">
+                <i class="ri-shield-keyhole-line" style="color:#16a34a;"></i> Enter 12-Digit UPI UTR / Ref No. after paying to confirm:
+              </label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="text" id="cart-utr-input" maxlength="12" inputmode="numeric" placeholder="e.g. 431298765432" style="flex:1;min-width:160px;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:monospace;font-weight:700;">
+                <button type="button" id="cart-verify-utr-btn" onclick="Cart.verifyUtrAndPlaceOrder()" style="background:#16a34a;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;">
+                  Verify UTR &amp; Confirm
+                </button>
+              </div>
+              <div style="font-size:10px;color:#64748b;margin-top:6px;">Tip: Add <code>RAZORPAY_KEY_ID</code> &amp; <code>RAZORPAY_KEY_SECRET</code> on Render for hands-free automatic bank scan detection.</div>
             </div>
 
             <!-- App Logos -->
-            <div style="display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 10px;">
+            <div style="display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 10px;">
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; color: #4285F4;">G Pay</span>
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; color: #5f259f;">PhonePe</span>
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; color: #00b9f5;">Paytm</span>
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; color: #00796b;">BHIM</span>
-              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11px; font-weight: 700; color: #e63946;">CRED</span>
-            </div>
-
-            <div style="font-size: 11px; color: #64748b;">
-              <i class="ri-information-line"></i> Scan QR or pay via UPI ID &rarr; Enter PIN &rarr; Click Confirm Order below
             </div>
           </div>
 
           <div id="cart-pay-error-banner" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; margin-bottom: 10px;"></div>
-
-          <!-- 'I Have Paid' Confirm Button -->
-          <button type="button" id="cart-confirm-upi-btn" onclick="Cart.confirmUpiPayment()" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 14px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 4px 14px rgba(22,163,74,0.35); letter-spacing: 0.3px;">
-            <i class="ri-checkbox-circle-fill" style="font-size: 20px;"></i>
-            I Have Paid &mdash; Confirm Order
-          </button>
-          <div style="font-size: 11px; color: #94a3b8; text-align: center; margin-top: 8px;">
-            Click after completing payment in your UPI app
-          </div>
         </div>
 
-        <!-- 2. Card Tab Content -->
-        <div id="content-card" class="pay-tab-content" style="display: none;">
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-              <label style="font-size: 12px; font-weight: 700; color: #334155;">Card Details (Credit / Debit)</label>
-              <button type="button" onclick="Cart.fillDemoCard()" style="background: #e2e8f0; border: none; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; color: #1e293b; cursor: pointer;">
-                ⚡ Fill Test Card
-              </button>
-            </div>
-            <div style="margin-bottom: 10px;">
-              <input type="text" id="card-number-input" placeholder="Card Number (4532 0000 0000 0000)" maxlength="19" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-family: monospace;">
-            </div>
-            <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px;">
-              <input type="text" id="card-name-input" placeholder="Cardholder Name" style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px;">
-              <input type="text" id="card-exp-input" placeholder="MM/YY" maxlength="5" style="padding: 10px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; text-align: center; font-family: monospace;">
-              <input type="password" id="card-cvv-input" placeholder="CVV" maxlength="3" style="padding: 10px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; text-align: center; font-family: monospace;">
-            </div>
-          </div>
-          <button type="button" onclick="Cart.executePayment('Card')" style="width: 100%; background: #2b84ea; color: white; border: none; padding: 12px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <i class="ri-lock-line"></i> Pay Securely via Card
-          </button>
-        </div>
-
-        <!-- 3. Net Banking Tab Content -->
-        <div id="content-net" class="pay-tab-content" style="display: none;">
-          <div style="font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 10px;">Select Your Bank</div>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px;">
-            <label class="bank-pill" style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="selected_bank" value="State Bank of India" checked style="margin-right: 4px;"> SBI
-            </label>
-            <label class="bank-pill" style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="selected_bank" value="HDFC Bank" style="margin-right: 4px;"> HDFC
-            </label>
-            <label class="bank-pill" style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="selected_bank" value="ICICI Bank" style="margin-right: 4px;"> ICICI
-            </label>
-            <label class="bank-pill" style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="selected_bank" value="Axis Bank" style="margin-right: 4px;"> Axis
-            </label>
-            <label class="bank-pill" style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="selected_bank" value="Kotak Bank" style="margin-right: 4px;"> Kotak
-            </label>
-            <label class="bank-pill" style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="selected_bank" value="Punjab National Bank" style="margin-right: 4px;"> PNB
-            </label>
-          </div>
-          <button type="button" onclick="Cart.executePayment('Net Banking')" style="width: 100%; background: #2b84ea; color: white; border: none; padding: 12px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <i class="ri-bank-line"></i> Pay via Net Banking
-          </button>
-        </div>
-
-        <!-- 4. Cash on Delivery Tab Content -->
+        <!-- 2. Cash on Delivery Tab Content -->
         <div id="content-cod" class="pay-tab-content" style="display: none;">
           <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 18px; margin-bottom: 16px; text-align: center;">
             <i class="ri-truck-line" style="font-size: 32px; color: #16a34a;"></i>
-            <div style="font-size: 14px; font-weight: 700; color: #15803d; margin-top: 6px;">Cash on Delivery Available</div>
-            <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">Pay with cash or UPI QR code at your doorstep when the delivery partner arrives.</div>
+            <div style="font-size: 14px; font-weight: 700; color: #15803d; margin-top: 6px;">Cash on Delivery (Pay Before Handover)</div>
+            <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">Your order is confirmed now. Our delivery partner will collect exact cash at delivery before handing over your medicines.</div>
           </div>
-          <button type="button" onclick="Cart.executePayment('Cash on Delivery')" style="width: 100%; background: #16a34a; color: white; border: none; padding: 12px; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <i class="ri-checkbox-circle-line"></i> Place Cash on Delivery Order
+          <button type="button" id="cart-confirm-cod-btn" onclick="Cart.confirmCodOrder()" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <i class="ri-checkbox-circle-line"></i> Confirm Cash on Delivery Order
           </button>
         </div>
 
       </div>
 
-      <!-- Payment Processing / OTP Screen -->
-      <div id="payment-processing-state" style="display: none; padding: 36px 24px; text-align: center;">
-        <div id="otp-simulation-box" style="display: none; max-width: 320px; margin: auto;">
-          <div style="font-size: 13px; font-weight: 700; color: #0c2340; margin-bottom: 4px;">3D Secure Bank Authentication</div>
-          <div style="font-size: 11px; color: #64748b; margin-bottom: 14px;">One-Time Password (OTP) sent to your registered mobile number:</div>
-          <div style="background: #f1f5f9; padding: 8px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #0f172a; margin-bottom: 12px;">
-            Demo OTP: <span style="letter-spacing: 4px; font-size: 14px; color: #2563eb;">123456</span>
-          </div>
-          <input type="text" id="otp-input-field" value="123456" maxlength="6" style="letter-spacing: 6px; text-align: center; font-size: 20px; font-weight: 800; width: 160px; padding: 8px; border: 2px solid #2b84ea; border-radius: 6px; margin-bottom: 14px;">
-          <button type="button" onclick="Cart.submitOtp()" style="width: 100%; background: #16a34a; color: white; border: none; padding: 10px; border-radius: 6px; font-size: 13px; font-weight: 700; cursor: pointer;">
-            Verify & Complete Payment
-          </button>
-        </div>
-
+      <!-- Payment Success / Processing Transition Screen -->
+      <div id="payment-processing-state" style="display: none; padding: 38px 24px; text-align: center;">
         <div id="processing-spinner-box">
-          <i class="ri-loader-4-line ri-spin" style="font-size: 44px; color: #2b84ea;"></i>
-          <p id="processing-status-text" style="margin-top: 16px; font-weight: 700; color: #0c2340; font-size: 15px;">Connecting to Payment Gateway...</p>
-          <p style="font-size: 12px; color: #64748b;">Please do not refresh or close this window.</p>
+          <i id="processing-status-icon" class="ri-checkbox-circle-fill" style="font-size: 52px; color: #16a34a;"></i>
+          <p id="processing-status-text" style="margin-top: 14px; font-weight: 800; color: #0c2340; font-size: 17px;">Payment Successful! Redirecting to Order Confirmation...</p>
+          <p style="font-size: 12px; color: #64748b;">Preparing your order receipt and invoice.</p>
         </div>
       </div>
 
     </div>
   </div>
 
-  <!-- ======== CONSULTATION & THERAPY BOOKING PAYMENT MODAL (UPI / CARD / NETBANKING / PAY AT CLINIC) ======== -->
+  <!-- ======== CONSULTATION & THERAPY BOOKING PAYMENT MODAL (DOCTOR: QR ONLY | THERAPIST: QR OR CASH ON VISIT) ======== -->
   <div id="booking-payment-modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 999999; align-items: center; justify-content: center; background: rgba(0,0,0,0.75); backdrop-filter: blur(5px); opacity: 1 !important; visibility: visible !important; overflow-y: auto; padding: 16px;">
-    <div style="background: white; border-radius: 14px; width: 550px; max-width: 95%; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
+    <div style="background: white; border-radius: 14px; width: 520px; max-width: 95%; max-height: 92vh; overflow-y: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); margin: auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; position: relative;">
       
       <!-- Modal Header -->
       <div style="background: linear-gradient(135deg, #0c2340 0%, #173860 100%); color: white; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center;">
@@ -1515,12 +1454,12 @@
 
       <!-- Trust Badges -->
       <div style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 8px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b;">
-        <span><i class="ri-shield-check-fill" style="color: #16a34a; vertical-align: middle;"></i> Zero Gateway Fees &bull; Instant Slot Confirmation</span>
-        <span><i class="ri-lock-2-line" style="vertical-align: middle;"></i> 100% Certified Practitioner</span>
+        <span><i class="ri-shield-check-fill" style="color: #16a34a; vertical-align: middle;"></i> Auto-Redirect on Payment Success</span>
+        <span><i class="ri-lock-2-line" style="vertical-align: middle;"></i> Certified VedNidan Practitioner</span>
       </div>
 
-      <!-- Body -->
-      <div style="padding: 20px 24px;">
+      <!-- Main Body -->
+      <div id="bk-payment-main-body" style="padding: 20px 24px;">
         
         <!-- Summary Strip -->
         <div style="background: #f1f5f9; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; font-size: 12px; color: #334155;">
@@ -1528,140 +1467,104 @@
           <div id="bk-pay-summary-line2" style="color: #64748b;">Date &amp; Time Slot</div>
         </div>
 
-        <!-- Inline Error Banner (only shown if API/slot check fails) -->
+        <!-- Inline Error Banner -->
         <div id="bk-pay-error-banner" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 10px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; margin-bottom: 12px;"></div>
 
-        <!-- Payment Mode Tabs -->
-        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px;">
-          <button type="button" class="bk-pay-tab-btn" id="bk-tab-upi" onclick="BookingPaymentModal.switchTab('upi')" style="padding: 10px 4px; border: 2px solid #16a34a; border-radius: 8px; background: #f0fdf4; cursor: pointer; text-align: center;">
-            <i class="ri-qr-code-line" style="font-size: 19px; color: #16a34a; display: block; margin-bottom: 3px;"></i>
-            <span style="font-size: 11px; font-weight: 700; color: #0f172a; display: block;">UPI / QR</span>
+        <!-- Mode Selector Tabs (Hidden for Doctor -> QR Only; 2 Tabs for Therapist -> QR Code & Cash on Visit) -->
+        <div id="bk-tabs-row" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px;">
+          <button type="button" class="bk-pay-tab-btn" id="bk-tab-upi" onclick="BookingPaymentModal.switchTab('upi')" style="padding: 12px 8px; border: 2px solid #16a34a; border-radius: 10px; background: #f0fdf4; cursor: pointer; text-align: center;">
+            <i class="ri-qr-code-line" style="font-size: 20px; color: #16a34a; display: block; margin-bottom: 3px;"></i>
+            <span style="font-size: 12px; font-weight: 700; color: #0f172a; display: block;">Online QR Code</span>
           </button>
-          <button type="button" class="bk-pay-tab-btn" id="bk-tab-card" onclick="BookingPaymentModal.switchTab('card')" style="padding: 10px 4px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center;">
-            <i class="ri-bank-card-line" style="font-size: 19px; color: #64748b; display: block; margin-bottom: 3px;"></i>
-            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Card</span>
-          </button>
-          <button type="button" class="bk-pay-tab-btn" id="bk-tab-net" onclick="BookingPaymentModal.switchTab('net')" style="padding: 10px 4px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center;">
-            <i class="ri-bank-line" style="font-size: 19px; color: #64748b; display: block; margin-bottom: 3px;"></i>
-            <span style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Net Banking</span>
-          </button>
-          <button type="button" class="bk-pay-tab-btn" id="bk-tab-clinic" onclick="BookingPaymentModal.switchTab('clinic')" style="padding: 10px 4px; border: 1px solid #e2e8f0; border-radius: 8px; background: white; cursor: pointer; text-align: center;">
-            <i class="ri-hospital-line" style="font-size: 19px; color: #64748b; display: block; margin-bottom: 3px;"></i>
-            <span id="bk-tab-clinic-label" style="font-size: 11px; font-weight: 600; color: #64748b; display: block;">Pay at Clinic</span>
+          <button type="button" class="bk-pay-tab-btn" id="bk-tab-clinic" onclick="BookingPaymentModal.switchTab('clinic')" style="padding: 12px 8px; border: 1px solid #e2e8f0; border-radius: 10px; background: white; cursor: pointer; text-align: center;">
+            <i class="ri-money-rupee-circle-line" style="font-size: 20px; color: #64748b; display: block; margin-bottom: 3px;"></i>
+            <span id="bk-tab-clinic-label" style="font-size: 12px; font-weight: 600; color: #64748b; display: block;">Cash on Visit</span>
           </button>
         </div>
 
-        <!-- TAB 1: UPI QR & Direct App -->
+        <!-- TAB 1: Online QR Code -->
         <div id="bk-content-upi" class="bk-pay-tab-content" style="display: block;">
-          <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 12px; padding: 16px; margin-bottom: 14px; text-align: center;">
+          <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: 12px; padding: 16px; margin-bottom: 12px; text-align: center;">
             <div style="font-size: 13px; font-weight: 800; color: #15803d; margin-bottom: 2px;">
-              <i class="ri-qr-code-line"></i> Scan &amp; Pay &mdash; &#x20B9;<span id="bk-pay-qr-amount-text">499</span>
+              <i class="ri-qr-code-line"></i> Scan QR Code to Pay &mdash; &#x20B9;<span id="bk-pay-qr-amount-text">499</span>
             </div>
-            <div style="font-size: 11px; color: #4b5563; margin-bottom: 12px;">Payment goes directly to VedNidan Healthcare account</div>
+            <div style="font-size: 11px; color: #4b5563; margin-bottom: 12px;">Scan with Google Pay, PhonePe, Paytm or BHIM</div>
 
             <!-- Dynamic QR Code Container -->
-            <div id="bk-upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 150px; min-height: 150px; vertical-align: top;"></div>
+            <div id="bk-upi-qr-container" style="display: inline-block; background: white; padding: 10px; border-radius: 10px; border: 2px solid #16a34a; box-shadow: 0 4px 16px rgba(22,163,74,0.15); margin-bottom: 10px; min-width: 170px; min-height: 170px; vertical-align: top;"></div>
 
-            <!-- UPI ID Display + Copy + Open App -->
-            <div style="background: white; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 12px; display: inline-flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center;">
-              <div style="text-align: left;">
-                <div style="font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase;">Pay To UPI ID</div>
-                <div id="bk-upi-id-display" style="font-size: 13px; font-weight: 800; color: #0f172a; font-family: monospace;">9772915042icici@ybl</div>
-              </div>
-              <button type="button" onclick="BookingPaymentModal.copyUpiId()" style="background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;">
-                <i class="ri-file-copy-line"></i> Copy
+            <!-- Live Polling Status -->
+            <div id="bk-qr-status-banner" style="background: #ffffff; border: 1px solid #bbf7d0; border-radius: 8px; padding: 9px 12px; font-size: 12px; color: #15803d; font-weight: 700; margin-bottom: 10px;">
+              <i class="ri-loader-4-line ri-spin"></i> Waiting for QR payment... Automatically redirects on payment success.
+            </div>
+
+            <!-- Razorpay Standard Checkout Fallback Button (only shown if merchant uses Checkout mode) -->
+            <div id="bk-rzp-checkout-box" style="display:none;margin-bottom:10px;">
+              <button type="button" id="bk-rzp-open-btn" onclick="BookingPaymentModal.launchRazorpayCheckout()" style="width:100%;background:#1d4ed8;color:#fff;border:none;padding:12px;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;">
+                <i class="ri-qr-scan-2-line"></i> Pay Now via Razorpay UPI QR
               </button>
-              <a id="bk-upi-app-link" href="#" style="background: #0f172a; color: white; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
-                <i class="ri-smartphone-line"></i> Open UPI App
-              </a>
+            </div>
+
+            <!-- Direct VPA + 12-Digit UTR Verification (only shown when live Razorpay keys are not yet configured) -->
+            <div id="bk-utr-verify-box" style="display: none; text-align: left; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin-top: 8px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed #e2e8f0;">
+                <div>
+                  <div style="font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase;">Merchant UPI ID</div>
+                  <div id="bk-upi-id-display" style="font-size: 13px; font-weight: 800; color: #0f172a; font-family: monospace;">9772915042icici@ybl</div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" onclick="BookingPaymentModal.copyUpiId()" style="background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 6px; padding: 5px 9px; font-size: 11px; font-weight: 700; cursor: pointer;">
+                    <i class="ri-file-copy-line"></i> Copy
+                  </button>
+                  <a id="bk-upi-app-link" href="#" style="background: #0f172a; color: white; border-radius: 6px; padding: 5px 9px; font-size: 11px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                    <i class="ri-smartphone-line"></i> Open App
+                  </a>
+                </div>
+              </div>
+              <label for="bk-utr-input" style="display:block;font-size:11px;font-weight:700;color:#0f172a;margin-bottom:6px;">
+                <i class="ri-shield-keyhole-line" style="color:#16a34a;"></i> Enter 12-Digit UPI UTR / Ref No. after paying to confirm:
+              </label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="text" id="bk-utr-input" maxlength="12" inputmode="numeric" placeholder="e.g. 431298765432" style="flex:1;min-width:160px;padding:9px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:monospace;font-weight:700;">
+                <button type="button" id="bk-verify-utr-btn" onclick="BookingPaymentModal.verifyUtrAndConfirm()" style="background:#16a34a;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;">
+                  Verify UTR &amp; Confirm
+                </button>
+              </div>
+              <div style="font-size:10px;color:#64748b;margin-top:6px;">Tip: Add <code>RAZORPAY_KEY_ID</code> &amp; <code>RAZORPAY_KEY_SECRET</code> on Render for hands-free automatic bank scan detection.</div>
             </div>
 
             <!-- Supported UPI App Logos -->
-            <div style="display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; margin-bottom: 8px;">
+            <div style="display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 10px;">
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #4285F4;">G Pay</span>
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #5f259f;">PhonePe</span>
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #00b9f5;">Paytm</span>
               <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #00796b;">BHIM</span>
-              <span style="background: white; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 8px; font-size: 10px; font-weight: 700; color: #e63946;">CRED</span>
-            </div>
-
-            <div style="font-size: 11px; color: #64748b;">
-              <i class="ri-information-line"></i> Pay via QR or UPI ID &rarr; Click Confirm Booking below
             </div>
           </div>
-
-          <button type="button" id="bk-confirm-pay-btn" onclick="BookingPaymentModal.onPaidClicked('UPI Direct')" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(22,163,74,0.35);">
-            <i class="ri-checkbox-circle-fill" style="font-size: 19px;"></i>
-            I Have Paid &mdash; Confirm Booking
-          </button>
         </div>
 
-        <!-- TAB 2: Card -->
-        <div id="bk-content-card" class="bk-pay-tab-content" style="display: none;">
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-              <label style="font-size: 12px; font-weight: 700; color: #334155;">Card Details (Credit / Debit)</label>
-              <button type="button" onclick="BookingPaymentModal.fillDemoCard()" style="background: #e2e8f0; border: none; padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; color: #1e293b; cursor: pointer;">
-                ⚡ Fill Test Card
-              </button>
-            </div>
-            <div style="margin-bottom: 10px;">
-              <input type="text" id="bk-card-number-input" placeholder="Card Number (4532 0000 0000 0000)" maxlength="19" style="width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-family: monospace;">
-            </div>
-            <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px;">
-              <input type="text" id="bk-card-name-input" placeholder="Cardholder Name" style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px;">
-              <input type="text" id="bk-card-exp-input" placeholder="MM/YY" maxlength="5" style="padding: 10px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; text-align: center; font-family: monospace;">
-              <input type="password" id="bk-card-cvv-input" placeholder="CVV" maxlength="3" style="padding: 10px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; text-align: center; font-family: monospace;">
-            </div>
-          </div>
-          <button type="button" id="bk-confirm-card-btn" onclick="BookingPaymentModal.onPaidClicked('Card')" style="width: 100%; background: #2b84ea; color: white; border: none; padding: 13px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <i class="ri-lock-line"></i> Pay &amp; Confirm Booking via Card
-          </button>
-        </div>
-
-        <!-- TAB 3: Net Banking -->
-        <div id="bk-content-net" class="bk-pay-tab-content" style="display: none;">
-          <div style="font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 10px;">Select Your Bank</div>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px;">
-            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="bk_selected_bank" value="State Bank of India" checked style="margin-right: 4px;"> SBI
-            </label>
-            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="bk_selected_bank" value="HDFC Bank" style="margin-right: 4px;"> HDFC
-            </label>
-            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="bk_selected_bank" value="ICICI Bank" style="margin-right: 4px;"> ICICI
-            </label>
-            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="bk_selected_bank" value="Axis Bank" style="margin-right: 4px;"> Axis
-            </label>
-            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="bk_selected_bank" value="Kotak Bank" style="margin-right: 4px;"> Kotak
-            </label>
-            <label style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; text-align: center; font-size: 12px; font-weight: 600; cursor: pointer; display: block; background: #f8fafc;">
-              <input type="radio" name="bk_selected_bank" value="Punjab National Bank" style="margin-right: 4px;"> PNB
-            </label>
-          </div>
-          <button type="button" id="bk-confirm-net-btn" onclick="BookingPaymentModal.onPaidClicked('Net Banking')" style="width: 100%; background: #2b84ea; color: white; border: none; padding: 13px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <i class="ri-bank-line"></i> Pay &amp; Confirm via Net Banking
-          </button>
-        </div>
-
-        <!-- TAB 4: Pay at Clinic / On Visit -->
+        <!-- TAB 2: Cash on Visit (Therapist Only) -->
         <div id="bk-content-clinic" class="bk-pay-tab-content" style="display: none;">
           <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px; margin-bottom: 14px; text-align: center;">
             <i class="ri-hand-coin-line" style="font-size: 32px; color: #16a34a;"></i>
-            <div style="font-size: 14px; font-weight: 700; color: #15803d; margin-top: 6px;">Pay in Person (Cash or UPI)</div>
-            <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">Reserve your appointment slot now and pay directly at consultation / therapist visit.</div>
+            <div style="font-size: 14px; font-weight: 700; color: #15803d; margin-top: 6px;">Pay Cash on Therapist Visit</div>
+            <div style="font-size: 12px; color: #4b5563; margin-top: 4px;">Confirm your booking now. Our therapist will collect cash in person upon arrival before starting the therapy.</div>
           </div>
-          <button type="button" id="bk-confirm-clinic-btn" onclick="BookingPaymentModal.onPaidClicked('Pay at Clinic')" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <i class="ri-calendar-check-line"></i> Reserve Slot &amp; Pay Later
+          <button type="button" id="bk-confirm-clinic-btn" onclick="BookingPaymentModal.confirmCashOnVisit()" style="width: 100%; background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: white; border: none; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <i class="ri-calendar-check-line"></i> Confirm Booking (Cash on Visit)
           </button>
         </div>
 
         <button type="button" onclick="BookingPaymentModal.close(false)" style="width: 100%; background: transparent; border: 1px solid #cbd5e1; color: #64748b; padding: 9px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 10px;">
-          Cancel &amp; Do Not Book
+          Cancel &amp; Go Back
         </button>
+      </div>
+
+      <!-- Payment Success Auto-Redirect Transition -->
+      <div id="bk-payment-success-state" style="display: none; padding: 38px 24px; text-align: center;">
+        <i class="ri-checkbox-circle-fill" style="font-size: 56px; color: #16a34a;"></i>
+        <h3 style="margin: 12px 0 6px; color: #0f172a; font-size: 20px; font-weight: 800;">Payment Successful!</h3>
+        <p id="bk-success-redirect-msg" style="margin: 0; font-size: 13px; color: #475569;">Redirecting automatically to your booking confirmation...</p>
       </div>
 
     </div>
@@ -2071,11 +1974,9 @@
   <!-- Barcode Generator Library -->
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
-  <!-- Razorpay Checkout -->
-  <!-- RAZORPAY_DISABLED: Uncomment the line below to re-enable Razorpay in future
+  <!-- Razorpay Checkout SDK (used when Live Razorpay Checkout QR mode is active) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-  END_RAZORPAY_DISABLED -->
-  <!-- QRCode.js CDN — Used for Dynamic UPI QR Code generation -->
+  <!-- QRCode.js CDN — Used for Merchant UPI QR Code generation -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- Modular Frontend Scripts -->
@@ -2083,13 +1984,13 @@
   <script src="js/shop.js?v=20261130_08"></script>
   <script src="js/carousel.js?v=20261212_01"></script>
   <script src="js/rx-pdf.js?v=20261212_01"></script>
-  <script src="js/cart.js?v=20261212_01"></script>
-  <script src="js/booking-payment.js?v=20261211_03"></script>
+  <script src="js/cart.js?v=20261213_01"></script>
+  <script src="js/booking-payment.js?v=20261213_01"></script>
   <script src="js/doctor.js?v=20261211_02"></script>
   <script src="js/reader.js?v=20261130_08"></script>
   <script src="js/auth.js?v=20261212_01"></script>
-  <script src="js/booking.js?v=20261212_01"></script>
-  <script src="js/therapist-booking.js?v=20261212_01"></script>
+  <script src="js/booking.js?v=20261213_01"></script>
+  <script src="js/therapist-booking.js?v=20261213_01"></script>
   <script src="js/tracking.js?v=20261212_01"></script>
   <script src="js/naadi-b2b.js?v=20261213_01"></script>
   <script src="js/app.js?v=20261213_01"></script>

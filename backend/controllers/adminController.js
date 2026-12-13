@@ -251,38 +251,52 @@ exports.deleteTherapistBooking = async (req, res) => {
 // 6. GET /api/admin/orders
 exports.getOrders = async (req, res) => {
   try {
-    if (!isConfigured) {
-      const orders = readFileHelper(ordersFilePath);
-      orders.sort((a, b) => new Date(b.orderedAt) - new Date(a.orderedAt));
-      return res.json(orders);
+    const localOrders = readFileHelper(ordersFilePath, []);
+    const byId = new Map();
+    localOrders.forEach(o => byId.set(Number(o.id), o));
+
+    if (isConfigured && supabase) {
+      try {
+        const { data: dbOrders, error } = await supabase
+          .from('orders')
+          .select('*')
+          .order('ordered_at', { ascending: false });
+
+        if (!error && Array.isArray(dbOrders)) {
+          dbOrders.forEach(o => {
+            const idNum = Number(o.id);
+            const local = byId.get(idNum) || {};
+            byId.set(idNum, {
+              ...local,
+              id: o.id,
+              customerName: o.customer_name || local.customerName,
+              customerEmail: o.customer_email || local.customerEmail,
+              items: o.items || local.items || [],
+              subtotal: parseFloat(o.subtotal || local.subtotal || 0),
+              discount: parseFloat(o.discount || local.discount || 0),
+              shipping: parseFloat(o.shipping || local.shipping || 0),
+              total: parseFloat(o.total || local.total || 0),
+              paymentMethod: local.paymentMethod || 'Online QR',
+              paymentStatus: local.paymentStatus || 'Paid',
+              paymentId: local.paymentId || '',
+              cashCollectedAt: local.cashCollectedAt || null,
+              status: local.status || o.status || 'Processing',
+              orderedAt: o.ordered_at || local.orderedAt,
+              shippingAddress: o.shipping_address || local.shippingAddress,
+              shippingCity: o.shipping_city || local.shippingCity,
+              shippingState: o.shipping_state || local.shippingState,
+              shippingZip: o.shipping_zip || local.shippingZip,
+              shippingPhone: o.shipping_phone || local.shippingPhone
+            });
+          });
+        }
+      } catch (sbErr) {
+        console.warn('[Orders getOrders Supabase merge fallback]', sbErr.message);
+      }
     }
 
-    const { data: dbOrders, error } = await supabase
-      .from('orders')
-      .select('*')
-      .order('ordered_at', { ascending: false });
-
-    if (error) throw error;
-
-    const formatted = dbOrders.map(o => ({
-      id: o.id,
-      customerName: o.customer_name,
-      customerEmail: o.customer_email,
-      items: o.items,
-      subtotal: parseFloat(o.subtotal),
-      discount: parseFloat(o.discount),
-      shipping: parseFloat(o.shipping),
-      total: parseFloat(o.total),
-      status: o.status,
-      orderedAt: o.ordered_at,
-      shippingAddress: o.shipping_address,
-      shippingCity: o.shipping_city,
-      shippingState: o.shipping_state,
-      shippingZip: o.shipping_zip,
-      shippingPhone: o.shipping_phone
-    }));
-
-    res.json(formatted);
+    const merged = Array.from(byId.values()).sort((a, b) => new Date(b.orderedAt) - new Date(a.orderedAt));
+    return res.json(merged);
   } catch (error) {
     console.error('Error fetching orders:', error);
     res.status(500).json({ message: 'Error retrieving orders list' });
@@ -317,10 +331,10 @@ exports.createOrder = async (req, res) => {
     const parsedDiscount = Number(discount || 0) || 0;
     const parsedShipping = Number(shipping || 0) || 0;
     const parsedTotal = Number(total) || Math.max(0, parsedSubtotal - parsedDiscount + parsedShipping);
-    const payMethod = String(req.body.paymentMethod || 'UPI Direct').trim();
+    const payMethod = String(req.body.paymentMethod || 'UPI QR').trim();
     const isCod = payMethod.toLowerCase().includes('cash') || payMethod.toLowerCase().includes('cod');
-    const finalPaymentId = req.body.paymentId || ('PAY-' + Math.random().toString(36).substring(2, 10).toUpperCase());
-    const finalPaymentStatus = req.body.paymentStatus || (isCod ? 'Due on Delivery' : 'Paid');
+    const finalPaymentId = req.body.paymentId || ((isCod ? 'COD-ORD-' : 'PAY-ORD-') + Math.random().toString(36).substring(2, 10).toUpperCase());
+    const finalPaymentStatus = req.body.paymentStatus || (isCod ? 'Cash Due on Delivery' : 'Paid');
 
     // Always persist order locally first so checkout never fails on remote DB mismatch
     const orders = readFileHelper(ordersFilePath);
@@ -383,30 +397,52 @@ exports.createOrder = async (req, res) => {
 exports.updateOrderStatus = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { status } = req.body;
-    if (!status) {
+    const { status, cashCollected } = req.body || {};
+    if (!status && cashCollected !== true) {
       return res.status(400).json({ message: 'Status is required' });
     }
 
-    if (!isConfigured) {
-      const orders = readFileHelper(ordersFilePath);
-      const order = orders.find(o => o.id === id);
-      if (!order) return res.status(404).json({ message: 'Order not found' });
-      order.status = status;
+    const orders = readFileHelper(ordersFilePath, []);
+    const order = orders.find(o => Number(o.id) === id);
+
+    if (order) {
+      const payStatLower = String(order.paymentStatus || '').toLowerCase();
+      const payMethodLower = String(order.paymentMethod || '').toLowerCase();
+      const isUnpaidCod =
+        (payStatLower.includes('due') || payMethodLower.includes('cash') || payMethodLower.includes('cod')) &&
+        !payStatLower.includes('collected') &&
+        !payStatLower.includes('paid');
+
+      if (status === 'Delivered' && isUnpaidCod && cashCollected !== true) {
+        return res.status(400).json({
+          success: false,
+          message: `Collect Cash ₹${order.total || 0} before marking Cash on Delivery order as Delivered.`
+        });
+      }
+
+      if (cashCollected === true) {
+        order.paymentStatus = 'Cash Collected';
+        order.cashCollectedAt = new Date().toISOString();
+      }
+      if (status) {
+        order.status = status;
+      }
       writeFileHelper(ordersFilePath, orders);
-      return res.json({ success: true, order });
     }
 
-    const { data: dbOrder, error } = await supabase
-      .from('orders')
-      .update({ status })
-      .eq('id', id)
-      .select('*')
-      .single();
+    if (isConfigured && supabase && status) {
+      try {
+        await supabase.from('orders').update({ status }).eq('id', id);
+      } catch (sbErr) {
+        console.warn('[Supabase Sync order status fallback]', sbErr.message);
+      }
+    }
 
-    if (error) throw error;
+    if (!order && !isConfigured) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
 
-    res.json({ success: true, message: 'Order status updated', order: dbOrder });
+    return res.json({ success: true, message: 'Order status updated', order: order || { id, status } });
   } catch (error) {
     console.error('Error updating order status:', error);
     res.status(500).json({ message: 'Error updating order status' });

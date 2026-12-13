@@ -509,32 +509,46 @@ const AdminApp = {
 
       const container = document.getElementById('orders-table-body');
       if (this.orders.length === 0) {
-        container.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--admin-text-muted);">No orders placed yet.</td></tr>`;
+        container.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--admin-text-muted);">No orders placed yet.</td></tr>`;
         return;
       }
 
       container.innerHTML = this.orders.map(o => {
         const badgeClass = `badge-${o.status.toLowerCase()}`;
+        const payStat = o.paymentStatus || 'Paid';
+        const payMethod = o.paymentMethod || 'Online QR';
+        const payStatLower = payStat.toLowerCase();
+        const isCodDue = (payStatLower.includes('due') || String(payMethod).toLowerCase().includes('cash')) && !payStatLower.includes('collected') && !payStatLower.includes('paid');
+        const payBadgeStyle = isCodDue
+          ? 'background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);'
+          : 'background:rgba(22,163,74,0.15);color:#4ade80;border:1px solid rgba(22,163,74,0.3);';
+        const collectCodBtn = (isCodDue && o.status !== 'Delivered' && o.status !== 'Cancelled')
+          ? `<button type="button" onclick="collectCodAndDeliver(${o.id}, ${o.total})" style="margin-top:6px;background:#f59e0b;color:#0f172a;border:none;border-radius:6px;padding:5px 8px;font-size:11px;font-weight:800;cursor:pointer;display:block;width:100%;">Collect Cash &amp; Deliver</button>`
+          : '';
+
         return `
           <tr>
             <td><strong>#${o.id}</strong></td>
-            <td><strong>${o.customerName}</strong></td>
-            <td>${o.customerEmail}</td>
+            <td><strong>${escapeAdminHtml(o.customerName)}</strong></td>
+            <td>${escapeAdminHtml(o.customerEmail)}</td>
             <td>
               <ul class="order-items-list">
-                ${o.items.map(i => `<li>${i.name} <strong>(x${i.quantity})</strong></li>`).join('')}
+                ${(o.items || []).map(i => `<li>${escapeAdminHtml(i.name)} <strong>(x${i.quantity})</strong></li>`).join('')}
               </ul>
             </td>
             <td><strong>₹${o.total}</strong></td>
-            <td><span class="badge ${badgeClass}">${o.status}</span></td>
+            <td><span style="${payBadgeStyle}padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;display:inline-block;">${escapeAdminHtml(payStat)}</span><br><small style="color:var(--admin-text-muted);">${escapeAdminHtml(payMethod)}</small></td>
+            <td><span class="badge ${badgeClass}">${escapeAdminHtml(o.status)}</span></td>
             <td>${new Date(o.orderedAt).toLocaleString()}</td>
             <td>
-              <select class="admin-form-select" style="padding:6px;font-size:12px;width:120px;" onchange="updateOrderStatus(${o.id}, this.value)">
+              <select class="admin-form-select" style="padding:6px;font-size:12px;width:130px;" onchange="updateOrderStatus(${o.id}, this.value, ${isCodDue})">
+                <option value="Processing" ${o.status === 'Processing' ? 'selected' : ''}>Processing</option>
                 <option value="Pending" ${o.status === 'Pending' ? 'selected' : ''}>Pending</option>
                 <option value="Shipped" ${o.status === 'Shipped' ? 'selected' : ''}>Shipped</option>
                 <option value="Delivered" ${o.status === 'Delivered' ? 'selected' : ''}>Delivered</option>
                 <option value="Cancelled" ${o.status === 'Cancelled' ? 'selected' : ''}>Cancelled</option>
               </select>
+              ${collectCodBtn}
             </td>
           </tr>
         `;
@@ -632,7 +646,13 @@ const AdminApp = {
         const durBadge = b.durationMinutes ? `<br><small style="color:var(--admin-text-muted);">${b.durationMinutes} mins</small>` : '';
         const statusBadge = `<span style="background:${dc.bg};color:${dc.txt};padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;">${escapeAdminHtml(b.status || 'Confirmed')}</span>${durBadge}`;
 
-        const payBadge = `<span style="background:rgba(22,163,74,0.15);color:#4ade80;border:1px solid rgba(22,163,74,0.3);padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;">${escapeAdminHtml(b.paymentStatus || 'Paid')} (${escapeAdminHtml(b.paymentMethod || 'UPI Direct')})</span>`;
+        const payStat = b.paymentStatus || 'Paid';
+        const payStatLower = payStat.toLowerCase();
+        const isCashDue = payStatLower.includes('due') || (String(b.paymentMethod || '').toLowerCase().includes('cash') && !payStatLower.includes('collected') && !payStatLower.includes('paid'));
+        const payBadgeStyle = isCashDue
+          ? 'background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);'
+          : 'background:rgba(22,163,74,0.15);color:#4ade80;border:1px solid rgba(22,163,74,0.3);';
+        const payBadge = `<span style="${payBadgeStyle}padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;">${escapeAdminHtml(payStat)} (${escapeAdminHtml(b.paymentMethod || 'UPI QR')})</span>`;
 
         const locHtml = b.liveLocation?.mapsUrl
           ? `<br><a href="${escapeAdminHtml(b.liveLocation.mapsUrl)}" target="_blank" style="color:#60a5fa;font-size:11px;font-weight:700;text-decoration:none;"><i class="ri-map-pin-2-fill"></i> Live GPS Map</a>`
@@ -1165,18 +1185,45 @@ window.deleteProductListing = async (id) => {
   }
 };
 
-window.updateOrderStatus = async (id, newStatus) => {
+window.collectCodAndDeliver = async (id, totalAmt) => {
+  if (!confirm(`Confirm cash ₹${totalAmt || 0} has been collected before handing over order #${id}?`)) return;
   try {
     const res = await fetch(`${ADMIN_API}/admin/orders/${id}/status`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: newStatus })
+      body: JSON.stringify({ status: 'Delivered', cashCollected: true })
     });
-    if (!res.ok) throw new Error();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Unable to update COD order');
     AdminApp.fetchOrders();
   } catch (e) {
     console.error(e);
-    alert('Error updating order shipment status.');
+    alert(e.message || 'Error confirming COD cash collection.');
+  }
+};
+
+window.updateOrderStatus = async (id, newStatus, isCodDue = false) => {
+  try {
+    const payload = { status: newStatus };
+    if (newStatus === 'Delivered' && isCodDue) {
+      if (!confirm(`This is a Cash on Delivery order. Confirm cash was collected from customer before handing over the order?`)) {
+        AdminApp.fetchOrders();
+        return;
+      }
+      payload.cashCollected = true;
+    }
+    const res = await fetch(`${ADMIN_API}/admin/orders/${id}/status`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Error updating status');
+    AdminApp.fetchOrders();
+  } catch (e) {
+    console.error(e);
+    alert(e.message || 'Error updating order shipment status.');
+    AdminApp.fetchOrders();
   }
 };
 

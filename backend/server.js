@@ -18,8 +18,7 @@ const therapistBookingRoutes = require('./routes/therapistBookingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const providerRoutes = require('./routes/providerRoutes');
 const b2bRoutes = require('./routes/b2bRoutes');
-// RAZORPAY_DISABLED: Uncomment line below to re-enable Razorpay payment routes in future
-// const paymentRoutes = require('./routes/paymentRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 
 // ============================
 // App setup
@@ -53,8 +52,7 @@ app.use('/api/therapist-booking', therapistBookingRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/provider', providerRoutes);
 app.use('/api/b2b', b2bRoutes);
-// RAZORPAY_DISABLED: Uncomment line below to re-enable Razorpay API endpoint in future
-// app.use('/api/payment', paymentRoutes);
+app.use('/api/payment', paymentRoutes);
 
 // ============================
 // Serve static frontend files

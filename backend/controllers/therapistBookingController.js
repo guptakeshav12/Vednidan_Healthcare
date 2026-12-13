@@ -233,9 +233,9 @@ exports.bookSession = async (req, res) => {
       ? resolvedTherapies.map(t => `${t.name} (₹${t.price})`).join(', ')
       : (therapyType || 'General Ayurvedic Consultation');
 
-    const finalPaymentMethod = String(paymentMethod || 'UPI Direct').trim();
+    const finalPaymentMethod = String(paymentMethod || 'UPI QR').trim();
     const isPayOnVisit = finalPaymentMethod.toLowerCase().includes('visit') || finalPaymentMethod.toLowerCase().includes('cash') || finalPaymentMethod.toLowerCase().includes('clinic');
-    const finalPaymentStatus = sessionFee === 0 ? 'Free' : (paymentStatus || (isPayOnVisit ? 'Pay on Visit' : 'Paid'));
+    const finalPaymentStatus = sessionFee === 0 ? 'Free' : (paymentStatus || (isPayOnVisit ? 'Cash Due on Visit' : 'Paid'));
     const finalPaymentId = paymentId || `UPI-TH-${Date.now()}`;
     const bookingId = Date.now();
     const cleanPatientPhone = String(patientPhone || '').trim();

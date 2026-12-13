@@ -381,7 +381,65 @@ const ProviderApp = {
     const phoneDisp = document.getElementById('dispatch-patient-phone-display');
     if (phoneDisp) phoneDisp.textContent = booking.patientPhone || booking.patientEmail || 'See Patient Email';
 
+    this.refreshDispatchPaymentPill(booking);
     this.updateDispatcherWorkflowUI(booking.status || 'Confirmed');
+  },
+
+  isCashCollectionPending(booking) {
+    if (!booking) return false;
+    const amt = Number(booking.amount || 0);
+    if (amt <= 0) return false;
+    const ps = String(booking.paymentStatus || '').toLowerCase();
+    const pm = String(booking.paymentMethod || '').toLowerCase();
+    if (ps.includes('collected') || ps.includes('paid') || ps.includes('free')) return false;
+    return ps.includes('due') || ps.includes('cash') || ps.includes('visit') || pm.includes('cash') || pm.includes('visit');
+  },
+
+  refreshDispatchPaymentPill(booking) {
+    const pill = document.getElementById('dispatch-payment-pill');
+    if (!pill || !booking) return;
+    const amt = Number(booking.amount || 0);
+    if (this.isCashCollectionPending(booking)) {
+      pill.style.background = 'rgba(245, 158, 11, 0.2)';
+      pill.style.color = '#fbbf24';
+      pill.innerHTML = `<i class="ri-hand-coin-line"></i> Collect Cash on Visit: ₹${amt}`;
+    } else if (String(booking.paymentStatus || '').toLowerCase().includes('collected')) {
+      pill.style.background = 'rgba(34, 197, 94, 0.2)';
+      pill.style.color = '#4ade80';
+      pill.innerHTML = `<i class="ri-checkbox-circle-fill"></i> Cash Collected: ₹${amt}`;
+    } else {
+      pill.style.background = 'rgba(34, 197, 94, 0.2)';
+      pill.style.color = '#4ade80';
+      pill.innerHTML = `<i class="ri-shield-check-fill"></i> ${booking.paymentStatus || 'Paid Online'} (₹${amt})`;
+    }
+  },
+
+  async confirmVisitCashCollected() {
+    if (!this.activeBooking) return;
+    const btn = document.getElementById('btn-collect-visit-cash');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Saving...';
+    }
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/provider/therapist/booking/${this.activeBooking.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cashCollected: true })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Unable to update cash collection');
+
+      this.activeBooking = data.booking || { ...this.activeBooking, paymentStatus: 'Cash Collected' };
+      this.refreshDispatchPaymentPill(this.activeBooking);
+      this.updateDispatcherWorkflowUI(this.activeBooking.status || 'Arrived');
+      this.loadBookings();
+      this.showToast(`Cash ₹${this.activeBooking.amount || 0} confirmed! Now enter Patient 4-digit OTP to start therapy.`, 'success');
+    } catch (err) {
+      this.showToast(err.message || 'Failed to record cash payment.', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   },
 
   // --- GOOGLE MEET VIDEO CONSULTATION ENGINE ---
@@ -725,7 +783,30 @@ const ProviderApp = {
       if (stepOtp) stepOtp.style.display = 'block';
       routeLine.style.strokeDashoffset = '0';
       marker.setAttribute('transform', 'translate(340, 90)');
-      etaText.textContent = 'Arrived at Patient Location! Enter 4-digit OTP to start timer.';
+
+      const cashBox = document.getElementById('dispatch-cash-collect-box');
+      const cashNote = document.getElementById('dispatch-cash-amount-note');
+      const cashBtnLabel = document.getElementById('btn-collect-visit-cash-label');
+      const verifyOtpBtn = document.getElementById('btn-verify-otp');
+      const needsCash = this.isCashCollectionPending(this.activeBooking);
+
+      if (cashBox) cashBox.style.display = needsCash ? 'block' : 'none';
+      if (needsCash) {
+        const amt = Number(this.activeBooking?.amount || 0);
+        if (cashNote) cashNote.textContent = `This visit is Cash on Visit. Collect ₹${amt} cash from the patient first and confirm below before starting therapy.`;
+        if (cashBtnLabel) cashBtnLabel.textContent = `Collect Cash ₹${amt} & Confirm Received`;
+        if (verifyOtpBtn) {
+          verifyOtpBtn.disabled = true;
+          verifyOtpBtn.style.opacity = '0.5';
+        }
+        etaText.textContent = `Arrived! Collect Cash ₹${amt} first, then verify 4-digit OTP.`;
+      } else {
+        if (verifyOtpBtn) {
+          verifyOtpBtn.disabled = false;
+          verifyOtpBtn.style.opacity = '1';
+        }
+        etaText.textContent = 'Arrived at Patient Location! Enter 4-digit OTP to start timer.';
+      }
 
       if (lockedAddressEl) lockedAddressEl.style.display = 'none';
       if (addressTextEl) {

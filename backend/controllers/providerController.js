@@ -665,13 +665,23 @@ exports.updateDoctorBooking = async (req, res) => {
 exports.updateTherapistBooking = async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { status, otpCode, feedback, rating, liveLocation, locationOnly } = req.body || {};
+    const { status, otpCode, feedback, rating, liveLocation, locationOnly, cashCollected } = req.body || {};
 
     const list = readFileHelper(therapistBookingsFilePath, []);
     const idx = list.findIndex(b => Number(b.id) === id);
     if (idx === -1) return res.status(404).json({ message: 'Booking not found' });
 
     const currentBooking = list[idx];
+
+    // Confirm cash payment received by therapist before starting session
+    if (cashCollected === true) {
+      currentBooking.paymentStatus = 'Cash Collected';
+      currentBooking.cashCollectedAt = new Date().toISOString();
+      if (!status && !liveLocation) {
+        writeFileHelper(therapistBookingsFilePath, list);
+        return res.json({ success: true, booking: currentBooking, message: 'Cash payment marked collected.' });
+      }
+    }
 
     // Update live GPS location if provided
     if (liveLocation && typeof liveLocation === 'object') {
@@ -697,6 +707,19 @@ exports.updateTherapistBooking = async (req, res) => {
     if (!status) return res.status(400).json({ message: 'Status is required' });
 
     if (status === 'In Progress') {
+      const payStatLower = String(currentBooking.paymentStatus || '').toLowerCase();
+      const payMethodLower = String(currentBooking.paymentMethod || '').toLowerCase();
+      const isUnpaidCashVisit =
+        (payStatLower.includes('due') || payStatLower.includes('pay on visit') || payStatLower.includes('cash on visit') ||
+         ((payMethodLower.includes('cash') || payMethodLower.includes('visit')) && !payStatLower.includes('paid') && !payStatLower.includes('collected') && !payStatLower.includes('free'))) &&
+        Number(currentBooking.amount || 0) > 0;
+      if (isUnpaidCashVisit) {
+        return res.status(400).json({
+          success: false,
+          message: `Collect Cash ₹${currentBooking.amount || 0} from patient and confirm Cash Collected before verifying OTP & starting therapy.`
+        });
+      }
+
       const storedOtp = currentBooking.otpCode || currentBooking.otp_code;
       if (!otpCode || String(otpCode).trim() !== String(storedOtp).trim()) {
         return res.status(400).json({ success: false, message: 'Invalid 4-digit Patient OTP. Session cannot begin!' });

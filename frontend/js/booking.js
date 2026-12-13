@@ -467,17 +467,20 @@ const Booking = {
 
     if (typeof BookingPaymentModal !== 'undefined') {
       BookingPaymentModal.open({
+        mode: 'doctor',
         title: 'Doctor Consultation Fee',
         specialistName: `${doc.name} (${doc.specialty})`,
         slotText: `${dateFormatted} at ${this.selectedTimeSlot}`,
         amount: docFee,
-        clinicLabel: 'Pay at Clinic',
+        patientName,
+        patientEmail,
+        patientPhone,
         onConfirmed: async (paymentInfo) => {
           await this.executeBookingWithPayment(paymentInfo, patientName, patientEmail, patientPhone, symptom, doc, docFee, dateFormatted);
         }
       });
     } else {
-      this.executeBookingWithPayment({ paymentMethod: 'UPI Direct', paymentStatus: 'Paid', amount: docFee }, patientName, patientEmail, patientPhone, symptom, doc, docFee, dateFormatted)
+      this.executeBookingWithPayment({ paymentMethod: 'UPI QR', paymentStatus: 'Paid', amount: docFee }, patientName, patientEmail, patientPhone, symptom, doc, docFee, dateFormatted)
         .catch(err => showToast(err.message || 'Error scheduling booking', 'error'));
     }
   },

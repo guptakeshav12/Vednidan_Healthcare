@@ -98,6 +98,7 @@ const Cart = {
     if (payCloseBtn) {
       payCloseBtn.addEventListener('click', () => {
         if (this._isPlacingOrder) return;
+        this.stopCartQrPolling();
         document.getElementById('payment-modal-backdrop').style.display = 'none';
       });
     }
@@ -417,7 +418,22 @@ const Cart = {
     }
   },
 
+  _cartQrPollTimer: null,
+  _cartQrSession: null,
+  _verifiedPaymentId: null,
+
+  stopCartQrPolling() {
+    if (this._cartQrPollTimer) {
+      clearInterval(this._cartQrPollTimer);
+      this._cartQrPollTimer = null;
+    }
+  },
+
   async openPaymentModal() {
+    this.stopCartQrPolling();
+    this._verifiedPaymentId = null;
+    this._cartQrSession = null;
+
     // 1. Validate all delivery fields cleanly with clear user feedback
     const nameEl = document.getElementById('checkout-name');
     const emailEl = document.getElementById('checkout-email');
@@ -438,7 +454,6 @@ const Cart = {
       { el: phoneEl, name: 'Mobile Number', valid: /^[6-9]\d{9}$/.test(cleanPhone), msg: 'Please enter a valid 10-digit mobile number.' }
     ];
 
-    // Reset styles
     fields.forEach(f => {
       if (f.el) {
         f.el.style.borderColor = '#cbd5e1';
@@ -446,7 +461,6 @@ const Cart = {
       }
     });
 
-    // Check for first invalid field
     for (const f of fields) {
       if (!f.valid) {
         if (f.el) {
@@ -470,8 +484,9 @@ const Cart = {
     const invoice = this.calculateInvoice();
     const amountEl = document.getElementById('payment-amount-display');
     if (amountEl) amountEl.textContent = `₹${invoice.total}`;
-    
-    // Reset view safely
+    const utrInp = document.getElementById('cart-utr-input');
+    if (utrInp) utrInp.value = '';
+
     this.switchPayTab('upi');
     const mainBody = document.getElementById('payment-main-body');
     if (mainBody) mainBody.style.display = 'block';
@@ -479,13 +494,6 @@ const Cart = {
     const procState = document.getElementById('payment-processing-state');
     if (procState) procState.style.display = 'none';
 
-    const otpBox = document.getElementById('otp-simulation-box');
-    if (otpBox) otpBox.style.display = 'none';
-
-    const spinBox = document.getElementById('processing-spinner-box');
-    if (spinBox) spinBox.style.display = 'block';
-    
-    // Open payment modal cleanly
     const modal = document.getElementById('payment-modal-backdrop');
     if (modal) {
       modal.style.display = 'flex';
@@ -493,28 +501,28 @@ const Cart = {
       modal.style.visibility = 'visible';
     }
 
-    await this.syncMerchantUpiConfig();
-    this.generateUpiQr(invoice.total);
+    await this.initCartQrSession(invoice.total);
   },
 
   switchPayTab(tab) {
     this._currentPayTab = tab;
-    // Highlight button
-    const tabs = ['upi', 'card', 'net', 'cod'];
+    const tabs = ['upi', 'cod'];
     tabs.forEach(t => {
       const btn = document.getElementById(`tab-${t}`);
       const content = document.getElementById(`content-${t}`);
       if (btn) {
         if (t === tab) {
-          btn.style.borderColor = '#2b84ea';
-          btn.style.background = '#f0f7ff';
-          btn.querySelector('i').style.color = '#2b84ea';
+          btn.style.border = '2px solid #16a34a';
+          btn.style.background = '#f0fdf4';
+          btn.querySelector('i').style.color = '#16a34a';
           btn.querySelector('span').style.color = '#0c2340';
+          btn.querySelector('span').style.fontWeight = '700';
         } else {
-          btn.style.borderColor = '#e2e8f0';
+          btn.style.border = '1px solid #e2e8f0';
           btn.style.background = 'white';
           btn.querySelector('i').style.color = '#64748b';
           btn.querySelector('span').style.color = '#64748b';
+          btn.querySelector('span').style.fontWeight = '600';
         }
       }
       if (content) {
@@ -523,79 +531,247 @@ const Cart = {
     });
   },
 
-  fillDemoCard() {
-    const num = document.getElementById('card-number-input');
-    const name = document.getElementById('card-name-input');
-    const exp = document.getElementById('card-exp-input');
-    const cvv = document.getElementById('card-cvv-input');
-    if (num) num.value = '4532 8901 2345 6789';
-    if (name) name.value = document.getElementById('checkout-name')?.value || 'Test Patient';
-    if (exp) exp.value = '12/28';
-    if (cvv) cvv.value = '888';
-    showToast('Test Card details filled!', 'info');
-  },
+  async initCartQrSession(amount) {
+    const container = document.getElementById('upi-qr-container');
+    const upiIdDisplay = document.getElementById('upi-id-display');
+    const amountDisplay = document.getElementById('upi-qr-amount-display');
+    const appLink = document.getElementById('cart-upi-app-link');
+    const statusBanner = document.getElementById('cart-qr-status-banner');
+    const rzpBox = document.getElementById('cart-rzp-checkout-box');
+    const utrBox = document.getElementById('cart-utr-verify-box');
 
-  async executePayment(method) {
-    this._lastPaymentMethod = method;
-    const invoice = this.calculateInvoice();
+    if (amountDisplay) amountDisplay.textContent = amount;
+    if (rzpBox) rzpBox.style.display = 'none';
+    if (utrBox) utrBox.style.display = 'none';
+    if (container) {
+      container.innerHTML = `<div style="padding:55px 15px;font-size:12px;color:#15803d;"><i class="ri-loader-4-line ri-spin" style="font-size:24px;display:block;margin-bottom:6px;"></i>Generating QR Code...</div>`;
+    }
 
-    // 1. Direct validation per method
-    if (method === 'Card') {
-      const num = document.getElementById('card-number-input')?.value.replace(/\s+/g, '') || '';
-      if (num.length < 15) {
-        showToast('Please enter a valid card number (or click "Fill Test Card")', 'warning');
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/payment/create-qr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount,
+          referenceType: 'medicine_order',
+          description: 'VedNidan Medicine Order',
+          customerName: document.getElementById('checkout-name')?.value.trim() || '',
+          customerEmail: document.getElementById('checkout-email')?.value.trim() || '',
+          customerPhone: document.getElementById('checkout-phone')?.value.trim() || ''
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Unable to generate payment QR');
+
+      this._cartQrSession = data;
+
+      if (data.mode === 'live_razorpay_qr') {
+        if (container) {
+          container.innerHTML = `<img src="${data.imageUrl}" alt="Scan & Pay QR" style="width:170px;height:170px;object-fit:contain;display:block;">`;
+        }
+        if (statusBanner) {
+          statusBanner.style.display = 'block';
+          statusBanner.innerHTML = `<i class="ri-loader-4-line ri-spin"></i> Waiting for QR payment... Page redirects automatically once paid.`;
+        }
+        this.startCartQrPolling(data.qrId, data.pollIntervalMs || 2500);
         return;
       }
-    }
 
-    if (method === 'Cash on Delivery') {
-      document.getElementById('payment-main-body').style.display = 'none';
-      document.getElementById('payment-processing-state').style.display = 'block';
-      document.getElementById('processing-status-text').textContent = 'Confirming Cash on Delivery Order...';
-      setTimeout(async () => {
-        const ok = await this.placeOrder();
-        if (ok) {
-          document.getElementById('payment-modal-backdrop').style.display = 'none';
-          showToast('Order Placed Successfully! (Pay ₹' + invoice.total + ' on Delivery)', 'success');
-        } else {
-          document.getElementById('payment-processing-state').style.display = 'none';
-          document.getElementById('payment-main-body').style.display = 'block';
+      if (data.mode === 'live_razorpay_checkout') {
+        if (container) {
+          container.innerHTML = `<div style="padding:30px 10px;font-size:12px;color:#0f172a;"><i class="ri-qr-scan-2-line" style="font-size:38px;color:#16a34a;display:block;margin-bottom:6px;"></i>Click below to open Live Razorpay UPI QR</div>`;
         }
-      }, 600);
-      return;
-    }
-
-    // 2. Online Payment (UPI, Card, Net Banking)
-    document.getElementById('payment-main-body').style.display = 'none';
-    document.getElementById('payment-processing-state').style.display = 'block';
-
-    if (method === 'Card') {
-      // Show 3D Secure OTP authentication screen
-      document.getElementById('processing-spinner-box').style.display = 'none';
-      document.getElementById('otp-simulation-box').style.display = 'block';
-      return;
-    }
-
-    // For UPI / Net Banking
-    const bankName = document.querySelector('input[name="selected_bank"]:checked')?.value;
-    if (method === 'Net Banking' && bankName) {
-      this._lastPaymentMethod = `Net Banking (${bankName})`;
-    }
-    const statusText = method === 'UPI' 
-      ? `Verifying UPI authorization for ₹${invoice.total}...` 
-      : `Authorizing Net Banking for ₹${invoice.total}...`;
-    document.getElementById('processing-status-text').textContent = statusText;
-
-    setTimeout(async () => {
-      const ok = await this.placeOrder();
-      if (ok) {
-        document.getElementById('payment-modal-backdrop').style.display = 'none';
-        showToast(`${this._lastPaymentMethod} Payment of ₹${invoice.total} Verified Successfully! ✓`, 'success');
-      } else {
-        document.getElementById('payment-processing-state').style.display = 'none';
-        document.getElementById('payment-main-body').style.display = 'block';
+        if (statusBanner) statusBanner.style.display = 'none';
+        if (rzpBox) rzpBox.style.display = 'block';
+        this.launchRazorpayCheckout();
+        return;
       }
-    }, 900);
+
+      // Merchant UPI QR + 12-digit UTR verification fallback
+      if (data.upiId) COMPANY_UPI_ID = data.upiId;
+      if (upiIdDisplay) upiIdDisplay.textContent = COMPANY_UPI_ID;
+      if (appLink) appLink.href = data.upiUrl;
+      if (statusBanner) statusBanner.style.display = 'none';
+      if (utrBox) utrBox.style.display = 'block';
+
+      if (container) {
+        container.innerHTML = '';
+        if (typeof QRCode !== 'undefined') {
+          try {
+            new QRCode(container, {
+              text: data.upiUrl,
+              width: 170,
+              height: 170,
+              colorDark: '#0f172a',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          } catch (err) {
+            container.innerHTML = `<div style="color:#15803d; font-size:12px; padding:12px;">Pay directly to UPI ID:<br><strong>${COMPANY_UPI_ID}</strong></div>`;
+          }
+        } else {
+          container.innerHTML = `<div style="color:#15803d; font-size:12px; padding:12px;">Pay directly to UPI ID:<br><strong>${COMPANY_UPI_ID}</strong></div>`;
+        }
+      }
+    } catch (err) {
+      this.setCartPayError(err.message || 'Failed to initialize QR payment.');
+    }
+  },
+
+  startCartQrPolling(qrId, intervalMs = 2500) {
+    this.stopCartQrPolling();
+    this._cartQrPollTimer = setInterval(async () => {
+      if (this._isPlacingOrder || !qrId) return;
+      try {
+        const res = await fetch(`${window.API_BASE || '/api'}/payment/qr-status/${encodeURIComponent(qrId)}?t=${Date.now()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.paid) {
+          this.stopCartQrPolling();
+          await this.completeOnlineOrderAndRedirect(data.paymentMethod || 'UPI QR (Verified)', data.paymentId || qrId);
+        }
+      } catch (e) {
+        // continue polling quietly
+      }
+    }, intervalMs);
+  },
+
+  launchRazorpayCheckout() {
+    const sess = this._cartQrSession;
+    if (!sess || sess.mode !== 'live_razorpay_checkout') return;
+    if (typeof Razorpay === 'undefined') {
+      this.setCartPayError('Razorpay Checkout SDK could not be loaded. Please check your connection and retry.');
+      return;
+    }
+
+    const rzp = new Razorpay({
+      key: sess.keyId,
+      amount: sess.amount,
+      currency: sess.currency || 'INR',
+      name: sess.merchantName || 'VedNidan Healthcare',
+      description: sess.description || 'Medicine Order Payment',
+      order_id: sess.orderId,
+      config: {
+        display: {
+          blocks: {
+            upi: { name: 'Pay via UPI QR / Apps', instruments: [{ method: 'upi' }] }
+          },
+          sequence: ['block.upi'],
+          preferences: { show_default_blocks: true }
+        }
+      },
+      prefill: {
+        name: document.getElementById('checkout-name')?.value.trim() || '',
+        email: document.getElementById('checkout-email')?.value.trim() || '',
+        contact: document.getElementById('checkout-phone')?.value.trim() || ''
+      },
+      theme: { color: '#16a34a' },
+      handler: async (response) => {
+        try {
+          const vRes = await fetch(`${window.API_BASE || '/api'}/payment/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...response, method: 'UPI QR (Razorpay)' })
+          });
+          const vData = await vRes.json();
+          if (!vRes.ok || !vData.success) throw new Error(vData.message || 'Signature verification failed');
+
+          await this.completeOnlineOrderAndRedirect(
+            vData.paymentMethod || 'UPI QR (Razorpay)',
+            vData.transactionId || response.razorpay_payment_id
+          );
+        } catch (err) {
+          this.setCartPayError(err.message || 'Payment verification failed.');
+        }
+      }
+    });
+    rzp.open();
+  },
+
+  async verifyUtrAndPlaceOrder() {
+    if (this._isPlacingOrder) return;
+    this.setCartPayError('');
+    const utr = String(document.getElementById('cart-utr-input')?.value || '').replace(/\s+/g, '').trim();
+    const btn = document.getElementById('cart-verify-utr-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Verifying...';
+    }
+
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/payment/verify-utr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utr })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Invalid 12-digit UTR reference');
+
+      await this.completeOnlineOrderAndRedirect(data.paymentMethod || 'UPI QR (UTR Verified)', data.paymentId);
+    } catch (err) {
+      this.setCartPayError(err.message || 'UTR verification failed.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = 'Verify UTR &amp; Confirm';
+      }
+    }
+  },
+
+  async completeOnlineOrderAndRedirect(methodLabel, paymentId) {
+    if (this._isPlacingOrder) return;
+    this.stopCartQrPolling();
+    this._lastPaymentMethod = methodLabel || 'UPI QR';
+    this._verifiedPaymentId = paymentId || ('PAY-ORD-' + Date.now());
+
+    const mainBody = document.getElementById('payment-main-body');
+    const procState = document.getElementById('payment-processing-state');
+    const statusText = document.getElementById('processing-status-text');
+    const invoice = this.calculateInvoice();
+
+    if (mainBody) mainBody.style.display = 'none';
+    if (procState) procState.style.display = 'block';
+    if (statusText) statusText.textContent = `Payment of ₹${invoice.total} Successful! Redirecting to Order Confirmation...`;
+
+    await new Promise(r => setTimeout(r, 850));
+    const ok = await this.placeOrder();
+
+    const modal = document.getElementById('payment-modal-backdrop');
+    if (ok) {
+      if (modal) modal.style.display = 'none';
+      showToast(`✔ Payment of ₹${invoice.total} successful! Order Confirmed.`, 'success');
+    } else {
+      if (procState) procState.style.display = 'none';
+      if (mainBody) mainBody.style.display = 'block';
+    }
+  },
+
+  async confirmCodOrder() {
+    if (this._isPlacingOrder) return;
+    this.stopCartQrPolling();
+    this._lastPaymentMethod = 'Cash on Delivery';
+    this._verifiedPaymentId = 'COD-ORD-' + Date.now();
+    this.setCartPayError('');
+
+    const btn = document.getElementById('cart-confirm-cod-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Confirming COD Order...';
+    }
+
+    const invoice = this.calculateInvoice();
+    const ok = await this.placeOrder();
+
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="ri-checkbox-circle-line"></i> Confirm Cash on Delivery Order';
+    }
+
+    if (ok) {
+      const modal = document.getElementById('payment-modal-backdrop');
+      if (modal) modal.style.display = 'none';
+      showToast(`Order Confirmed! Delivery executive will collect ₹${invoice.total} cash before handover.`, 'success');
+    }
   },
 
   async copyUpiId() {
@@ -615,91 +791,6 @@ const Cart = {
     } catch (e) {
       showToast(`Pay to UPI ID: ${upiId}`, 'info');
     }
-  },
-
-  generateUpiQr(amount) {
-    const container = document.getElementById('upi-qr-container');
-    const upiIdDisplay = document.getElementById('upi-id-display');
-    const amountDisplay = document.getElementById('upi-qr-amount-display');
-    const appLink = document.getElementById('cart-upi-app-link');
-
-    if (!container) return;
-
-    const cleanAmt = Math.max(1, Number(amount) || 0).toFixed(2);
-    if (amountDisplay) amountDisplay.textContent = amount;
-    if (upiIdDisplay) upiIdDisplay.textContent = COMPANY_UPI_ID;
-
-    const upiUrl = `upi://pay?pa=${encodeURIComponent(COMPANY_UPI_ID)}&pn=${encodeURIComponent(COMPANY_UPI_NAME)}&am=${cleanAmt}&cu=INR&tn=${encodeURIComponent('VedNidan Order')}`;
-    if (appLink) appLink.href = upiUrl;
-
-    container.innerHTML = '';
-
-    if (typeof QRCode === 'undefined') {
-      container.innerHTML = `<div style="color:#15803d; font-size:12px; padding:12px;">Pay directly to UPI ID:<br><strong>${COMPANY_UPI_ID}</strong></div>`;
-      return;
-    }
-
-    try {
-      new QRCode(container, {
-        text: upiUrl,
-        width: 160,
-        height: 160,
-        colorDark: '#0f172a',
-        colorLight: '#ffffff',
-        correctLevel: QRCode.CorrectLevel.M
-      });
-    } catch (err) {
-      container.innerHTML = `<div style="color:#15803d; font-size:12px; padding:12px;">Pay directly to UPI ID:<br><strong>${COMPANY_UPI_ID}</strong></div>`;
-      console.error('QRCode error:', err);
-    }
-  },
-
-  async confirmUpiPayment() {
-    if (this._isPlacingOrder) return;
-    this._lastPaymentMethod = 'UPI Direct';
-    this.setCartPayError('');
-
-    const confirmBtn = document.getElementById('cart-confirm-upi-btn');
-    if (confirmBtn) {
-      confirmBtn.disabled = true;
-      confirmBtn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Confirming Order...';
-    }
-
-    const invoice = this.calculateInvoice();
-    const ok = await this.placeOrder();
-
-    if (confirmBtn) {
-      confirmBtn.disabled = false;
-      confirmBtn.innerHTML = '<i class="ri-checkbox-circle-fill" style="font-size: 20px;"></i> I Have Paid &mdash; Confirm Order';
-    }
-
-    if (ok) {
-      const modal = document.getElementById('payment-modal-backdrop');
-      if (modal) modal.style.display = 'none';
-      showToast(`✔ UPI Payment of ₹${invoice.total} confirmed! Order Placed.`, 'success');
-    }
-  },
-
-  submitOtp() {
-    const otp = document.getElementById('otp-input-field')?.value || '';
-    if (otp.length !== 6) {
-      showToast('Please enter the 6-digit OTP (e.g. 123456)', 'warning');
-      return;
-    }
-    document.getElementById('otp-simulation-box').style.display = 'none';
-    document.getElementById('processing-spinner-box').style.display = 'block';
-    document.getElementById('processing-status-text').textContent = 'Authorizing payment with Card Issuer...';
-
-    setTimeout(async () => {
-      const ok = await this.placeOrder();
-      if (ok) {
-        document.getElementById('payment-modal-backdrop').style.display = 'none';
-        showToast('Card Payment Authorized Successfully! ✓', 'success');
-      } else {
-        document.getElementById('payment-processing-state').style.display = 'none';
-        document.getElementById('payment-main-body').style.display = 'block';
-      }
-    }, 900);
   },
 
   async placeOrder() {
@@ -727,7 +818,7 @@ const Cart = {
 
     try {
       const invoice = this.calculateInvoice();
-      const method = this._lastPaymentMethod || 'UPI Direct';
+      const method = this._lastPaymentMethod || 'UPI QR';
       const isCod = method.toLowerCase().includes('cash');
       const orderData = {
         customerName: name,
@@ -738,8 +829,8 @@ const Cart = {
         shippingZip: zip,
         shippingPhone: phone,
         paymentMethod: method,
-        paymentStatus: isCod ? 'Due on Delivery' : 'Paid',
-        paymentId: (isCod ? 'COD-ORD-' : 'PAY-ORD-') + Date.now(),
+        paymentStatus: isCod ? 'Cash Due on Delivery' : 'Paid',
+        paymentId: this._verifiedPaymentId || ((isCod ? 'COD-ORD-' : 'PAY-ORD-') + Date.now()),
         items: this.items.map(item => ({
           id: item.product.id,
           name: item.product.name,
@@ -781,10 +872,10 @@ const Cart = {
       // Trigger success overlay
       const summaryText = document.getElementById('success-invoice-summary');
       if (summaryText) {
-        const statusBadge = isCod ? 'PAY ON DELIVERY' : 'PAID ✓';
+        const statusBadge = isCod ? 'CASH DUE ON DELIVERY (Collect before handover)' : 'PAID ✓';
         summaryText.innerHTML = `
-          Order <strong style="color:var(--primary);">#VN-${data.order.id}</strong> placed for <strong>₹${invoice.total}</strong>.<br>
-          Payment Method: <strong>${method}</strong>. Status: <strong style="color:#27ae60;">${statusBadge}</strong>.<br>
+          Order <strong style="color:var(--primary);">#VN-${data.order.id}</strong> confirmed for <strong>₹${invoice.total}</strong>.<br>
+          Payment Method: <strong>${method}</strong>. Status: <strong style="color:${isCod ? '#d97706' : '#27ae60'};">${statusBadge}</strong>.<br>
           Estimated Delivery: <strong>2–3 business days</strong> by Delhivery Express.
         `;
       }
