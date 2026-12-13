@@ -421,12 +421,13 @@ const Auth = {
   },
 
   async loadUserActivities() {
-    if (!this.currentUser || !this.currentUser.email) return;
+    if (!this.currentUser || (!this.currentUser.email && !this.currentUser.phone)) return;
 
-    const email = this.currentUser.email.trim();
+    const email = (this.currentUser.email || '').trim();
+    const phone = (this.currentUser.phone || '').trim();
 
     try {
-      const res = await fetch(`${window.API_BASE || '/api'}/auth/user-activity?email=${encodeURIComponent(email)}`);
+      const res = await fetch(`${window.API_BASE || '/api'}/auth/user-activity?email=${encodeURIComponent(email)}&phone=${encodeURIComponent(phone)}&t=${Date.now()}`);
       if (!res.ok) throw new Error('Failed to retrieve user activities');
       const data = await res.json();
 
@@ -519,8 +520,9 @@ const Auth = {
 
     container.innerHTML = doctors.map((d, idx) => {
       const statusClass = `status-${(d.status || 'scheduled').toLowerCase().replace(' ', '')}`;
-      const meetUrl = d.meetLink || '';
-      const canJoinVideo = d.status !== 'Cancelled' && Boolean(meetUrl);
+      const rawMeet = String(d.meetLink || '').trim();
+      const meetUrl = rawMeet ? (/^https?:\/\//i.test(rawMeet) ? rawMeet : `https://${rawMeet}`) : '';
+      const canJoinVideo = d.status !== 'Cancelled' && d.status !== 'Completed' && Boolean(meetUrl);
       const hasRx = Boolean(d.prescription || (d.prescribedMedicines && d.prescribedMedicines.length > 0));
       if (!window.__vnActDoctorCache) window.__vnActDoctorCache = {};
       window.__vnActDoctorCache[d.id] = d;
@@ -537,6 +539,7 @@ const Auth = {
           <div style="font-size:13px;line-height:1.6;">
             <div><strong>Consulting Doctor:</strong> <span style="color:var(--primary-dark);font-weight:700;">${d.doctorName || 'Ayurvedic Specialist'}</span></div>
             ${d.symptom ? `<div><strong>Chief Concern:</strong> <span style="color:var(--text-secondary);font-style:italic;">${d.symptom}</span></div>` : ''}
+            ${meetUrl && d.status !== 'Cancelled' ? `<div style="margin-top:4px;"><strong>Google Meet:</strong> <a href="${meetUrl}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;word-break:break-all;">${meetUrl}</a></div>` : ''}
           </div>
 
           ${hasRx ? `
@@ -548,9 +551,9 @@ const Auth = {
 
           <div class="activity-card-actions" style="flex-wrap:wrap;">
             ${canJoinVideo ? `
-              <button class="btn-act-video" onclick="Auth.joinDoctorCall('${encodeURIComponent(meetUrl)}')">
+              <a href="${meetUrl}" target="_blank" rel="noopener noreferrer" class="btn-act-video" style="text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
                 <i class="ri-video-on-line"></i> Join Google Meet
-              </button>
+              </a>
             ` : ''}
             ${hasRx ? `
               <button class="btn-act-primary" onclick="if (typeof VedNidanRxPdf !== 'undefined' && window.__vnActDoctorCache && window.__vnActDoctorCache[${d.id}]) VedNidanRxPdf.download(window.__vnActDoctorCache[${d.id}]);">
@@ -691,12 +694,13 @@ const Auth = {
   },
 
   joinDoctorCall(encodedUrl) {
-    const url = decodeURIComponent(String(encodedUrl || ''));
-    if (!url || !/^https?:\/\//i.test(url)) {
+    let url = decodeURIComponent(String(encodedUrl || '')).trim();
+    if (!url) {
       if (typeof showToast === 'function') showToast('Google Meet link not shared yet by doctor.', 'warning');
       return;
     }
-    window.open(url, '_blank', 'noopener');
+    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   },
 
   autofillForms() {

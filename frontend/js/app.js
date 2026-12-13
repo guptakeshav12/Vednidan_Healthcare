@@ -48,7 +48,20 @@ const App = {
       }
     });
 
+    this.onPageEntered(targetId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  },
+
+  onPageEntered(targetId) {
+    if (targetId !== 'track-page' && typeof Tracking !== 'undefined' && typeof Tracking.stopLiveRefresh === 'function') {
+      Tracking.stopLiveRefresh();
+    }
+    if (targetId === 'booking-page') {
+      if (typeof Booking !== 'undefined' && typeof Booking.loadDoctors === 'function') Booking.loadDoctors();
+      if (typeof TherapistBooking !== 'undefined' && typeof TherapistBooking.loadTherapists === 'function') TherapistBooking.loadTherapists();
+    } else if (targetId === 'shop-page') {
+      if (typeof HomeCarousel !== 'undefined' && typeof HomeCarousel.init === 'function') HomeCarousel.init();
+    }
   },
 
   scrollToHomeSection(sectionId) {
@@ -111,7 +124,8 @@ const App = {
           }
         });
 
-        // Scroll to top of content
+        // Scroll to top of content & sync live page data immediately
+        this.onPageEntered(targetId);
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
         // Close mobile menu if open

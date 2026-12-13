@@ -5,6 +5,36 @@ const Tracking = {
 
   init() {
     this.setupListeners();
+    this.handleUrlDeepLink();
+  },
+
+  handleUrlDeepLink() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const trackBooking = params.get('trackBooking');
+      const trackOrder = params.get('trackOrder');
+      if (trackBooking) {
+        if (typeof App !== 'undefined' && App.navigateTo) App.navigateTo('track-page');
+        const sessionsTab = document.getElementById('track-sessions-tab');
+        if (sessionsTab) sessionsTab.click();
+        const inputField = document.getElementById('tracking-input-id');
+        if (inputField) {
+          inputField.value = trackBooking;
+          setTimeout(() => this.trackSession(), 120);
+        }
+      } else if (trackOrder) {
+        if (typeof App !== 'undefined' && App.navigateTo) App.navigateTo('track-page');
+        const remTab = document.getElementById('track-remedies-tab');
+        if (remTab) remTab.click();
+        const inputField = document.getElementById('tracking-input-id');
+        if (inputField) {
+          inputField.value = trackOrder;
+          setTimeout(() => this.trackOrder(), 120);
+        }
+      }
+    } catch (e) {
+      // ignore malformed URL params
+    }
   },
 
   setupListeners() {
@@ -182,19 +212,19 @@ const Tracking = {
       let sessionType = ''; // 'doctor' or 'therapist'
 
       // Check Doctor Bookings list
-      const docRes = await fetch((window.API_BASE || '/api') + '/admin/bookings');
+      const docRes = await fetch(`${window.API_BASE || '/api'}/admin/bookings?t=${Date.now()}`);
       if (docRes.ok) {
         const docList = await docRes.json();
-        foundBooking = docList.find(b => b.id === targetId);
+        foundBooking = docList.find(b => Number(b.id) === targetId);
         if (foundBooking) sessionType = 'doctor';
       }
 
       // If not doctor, check Therapist Bookings
       if (!foundBooking) {
-        const therRes = await fetch((window.API_BASE || '/api') + '/admin/therapist-bookings');
+        const therRes = await fetch(`${window.API_BASE || '/api'}/admin/therapist-bookings?t=${Date.now()}`);
         if (therRes.ok) {
           const therList = await therRes.json();
-          foundBooking = therList.find(t => t.id === targetId);
+          foundBooking = therList.find(t => Number(t.id) === targetId);
           if (foundBooking) sessionType = 'therapist';
         }
       }
@@ -252,29 +282,15 @@ const Tracking = {
       if (typeof VedNidanRxPdf !== 'undefined') VedNidanRxPdf.download(booking);
     };
 
-    const meetUrl = booking.meetLink || '';
-
-    if (booking.status === 'In-Call' || meetUrl) {
-      if (booking.status !== 'Completed') {
-        joinBtn.disabled = false;
-        joinBtn.style.animation = 'pulse-gold 2.5s infinite';
-        joinBtn.innerHTML = `<i class="ri-video-on-line"></i> Join Google Meet Consultation`;
-        waitMsg.innerHTML = meetUrl
-          ? `<span style="color:var(--success); font-weight:700;"><span class="pulse-dot" style="background-color:var(--success);"></span> Google Meet is Live! Click above to join video consultation (${meetUrl}).</span>`
-          : `<span style="color:var(--success); font-weight:700;">Doctor started consultation. Waiting for Google Meet room link...</span>`;
-        joinBtn.onclick = () => {
-          if (meetUrl) {
-            window.open(meetUrl, '_blank', 'noopener');
-          } else {
-            showToast('Doctor has not posted the Google Meet URL yet. Please refresh shortly.', 'info');
-          }
-        };
-      }
-    }
+    const rawMeetUrl = String(booking.meetLink || '').trim();
+    const meetUrl = rawMeetUrl
+      ? (/^https?:\/\//i.test(rawMeetUrl) ? rawMeetUrl : `https://${rawMeetUrl}`)
+      : '';
 
     if (booking.status === 'Completed') {
       joinBtn.disabled = true;
       joinBtn.style.animation = 'none';
+      joinBtn.innerHTML = `<i class="ri-checkbox-circle-line"></i> Consultation Completed`;
       waitMsg.innerHTML = `<span style="color:var(--text-muted);"><i class="ri-checkbox-circle-line"></i> Consultation completed successfully.</span>`;
 
       if (booking.prescription || (booking.prescribedMedicines && booking.prescribedMedicines.length)) {
@@ -283,14 +299,44 @@ const Tracking = {
       } else {
         prescBox.style.display = 'none';
       }
-    } else if (booking.status !== 'In-Call' && !meetUrl) {
+      this.stopLiveRefresh();
+      return;
+    }
+
+    if (booking.status === 'Cancelled') {
       joinBtn.disabled = true;
       joinBtn.style.animation = 'none';
-      waitMsg.innerHTML = `<span><i class="ri-time-line"></i> Scheduled for ${booking.date} at ${booking.timeSlot}. You will receive a WhatsApp &amp; portal alert when your doctor posts the Google Meet link.</span>`;
+      waitMsg.innerHTML = `<span style="color:#ef4444;"><i class="ri-close-circle-line"></i> This appointment was cancelled.</span>`;
       prescBox.style.display = 'none';
-    } else {
-      prescBox.style.display = 'none';
+      this.stopLiveRefresh();
+      return;
     }
+
+    prescBox.style.display = 'none';
+    if (meetUrl) {
+      joinBtn.disabled = false;
+      joinBtn.style.animation = 'pulse-gold 2.5s infinite';
+      joinBtn.innerHTML = `<i class="ri-video-on-line"></i> Join Google Meet Consultation`;
+      waitMsg.innerHTML = `
+        <span style="color:var(--success); font-weight:700;">
+          <span class="pulse-dot" style="background-color:var(--success);"></span>
+          Google Meet Room Ready!
+        </span>
+        <div style="margin-top:6px;">
+          <a href="${meetUrl}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;font-weight:700;text-decoration:underline;word-break:break-all;">${meetUrl}</a>
+        </div>
+      `;
+      joinBtn.onclick = () => {
+        window.open(meetUrl, '_blank', 'noopener,noreferrer');
+      };
+    } else {
+      joinBtn.disabled = true;
+      joinBtn.style.animation = 'none';
+      joinBtn.innerHTML = `<i class="ri-time-line"></i> Waiting for Doctor's Meet Link`;
+      waitMsg.innerHTML = `<span><i class="ri-loader-4-line ri-spin"></i> Scheduled for ${booking.date} at ${booking.timeSlot}. Auto-checking every 5 seconds — Join button unlocks immediately when doctor shares the Meet link.</span>`;
+    }
+
+    this.startLiveRefresh(booking.id, 'doctor');
   },
 
   renderTherapistTracker(booking) {
@@ -443,7 +489,7 @@ const Tracking = {
       return;
     }
 
-    this.startLiveRefresh(booking.id);
+    this.startLiveRefresh(booking.id, 'therapist');
   },
 
   trackedTherapistBooking: null,
@@ -516,16 +562,17 @@ const Tracking = {
     }
   },
 
-  // ── Live Polling for Therapist Tracker ──────────────────────────
+  // ── Live Polling for Doctor & Therapist Trackers ──────────────────────────
   _liveRefreshInterval: null,
   _lastTrackedBookingId: null,
+  _lastTrackedSessionType: null,
 
-  startLiveRefresh(bookingId) {
-    // Don't start duplicate intervals
-    if (this._lastTrackedBookingId === bookingId && this._liveRefreshInterval) return;
+  startLiveRefresh(bookingId, sessionType = 'therapist') {
+    if (this._lastTrackedBookingId === bookingId && this._lastTrackedSessionType === sessionType && this._liveRefreshInterval) return;
 
     this.stopLiveRefresh();
     this._lastTrackedBookingId = bookingId;
+    this._lastTrackedSessionType = sessionType;
 
     // Show live indicator
     const badge = document.getElementById('track-session-status-badge');
@@ -541,25 +588,28 @@ const Tracking = {
 
     this._liveRefreshInterval = setInterval(async () => {
       try {
-        const therRes = await fetch((window.API_BASE || '/api') + '/admin/therapist-bookings');
-        if (!therRes.ok) return;
-        const therList = await therRes.json();
-        const updated = therList.find(t => t.id === bookingId);
+        const endpoint = sessionType === 'doctor' ? '/admin/bookings' : '/admin/therapist-bookings';
+        const res = await fetch(`${window.API_BASE || '/api'}${endpoint}?t=${Date.now()}`);
+        if (!res.ok) return;
+        const list = await res.json();
+        const updated = list.find(item => Number(item.id) === Number(bookingId));
         if (!updated) return;
 
-        // Update status badge
-        const badge = document.getElementById('track-session-status-badge');
-        if (badge) {
-          badge.textContent = updated.status;
-          badge.className = `badge status-badge ${(updated.status || '').toLowerCase().replace(' ', '')}`;
+        const statusBadge = document.getElementById('track-session-status-badge');
+        if (statusBadge) {
+          statusBadge.textContent = updated.status;
+          statusBadge.className = `badge status-badge ${(updated.status || '').toLowerCase().replace(' ', '')}`;
         }
 
-        // Re-render tracker with updated booking data
-        this.renderTherapistTracker(updated);
+        if (sessionType === 'doctor') {
+          this.renderDoctorTracker(updated);
+        } else {
+          this.renderTherapistTracker(updated);
+        }
       } catch (err) {
         console.warn('[Tracking] Live refresh error:', err);
       }
-    }, 5000); // live refresh every 5 seconds
+    }, 5000);
   },
 
   stopLiveRefresh() {

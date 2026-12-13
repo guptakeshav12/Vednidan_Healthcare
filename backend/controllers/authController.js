@@ -439,19 +439,26 @@ const therapistBookingsFilePath = path.join(__dirname, '../data/therapist_bookin
 // ──────────────────────────────────────────────────────────────────────────────
 exports.getUserActivity = async (req, res) => {
   try {
-    const { email } = req.query;
-    if (!email) {
-      return res.status(400).json({ message: 'Email query parameter is required' });
+    const { email, phone } = req.query;
+    if (!email && !phone) {
+      return res.status(400).json({ message: 'Email or phone query parameter is required' });
     }
 
-    const emailLower = email.toLowerCase().trim();
+    const emailLower = String(email || '').toLowerCase().trim();
+    const normPhone = String(phone || '').replace(/\D/g, '').slice(-10);
+
+    const matchesUser = (recordEmail, recordPhone) => {
+      const rEmail = String(recordEmail || '').toLowerCase().trim();
+      const rPhone = String(recordPhone || '').replace(/\D/g, '').slice(-10);
+      return (emailLower && rEmail && rEmail === emailLower) || (normPhone && rPhone && rPhone === normPhone);
+    };
 
     // 1. Orders
     let userOrders = [];
     if (fs.existsSync(ordersFilePath)) {
       try {
         const allOrders = JSON.parse(fs.readFileSync(ordersFilePath, 'utf-8'));
-        userOrders = allOrders.filter(o => o.customerEmail && o.customerEmail.toLowerCase().trim() === emailLower);
+        userOrders = allOrders.filter(o => matchesUser(o.customerEmail, o.shippingPhone));
       } catch (e) {}
     }
 
@@ -460,7 +467,7 @@ exports.getUserActivity = async (req, res) => {
     if (fs.existsSync(bookingsFilePath)) {
       try {
         const allBookings = JSON.parse(fs.readFileSync(bookingsFilePath, 'utf-8'));
-        userDoctorBookings = allBookings.filter(b => b.patientEmail && b.patientEmail.toLowerCase().trim() === emailLower);
+        userDoctorBookings = allBookings.filter(b => matchesUser(b.patientEmail, b.patientPhone));
       } catch (e) {}
     }
 
@@ -469,7 +476,7 @@ exports.getUserActivity = async (req, res) => {
     if (fs.existsSync(therapistBookingsFilePath)) {
       try {
         const allThBookings = JSON.parse(fs.readFileSync(therapistBookingsFilePath, 'utf-8'));
-        userTherapistBookings = allThBookings.filter(t => t.patientEmail && t.patientEmail.toLowerCase().trim() === emailLower);
+        userTherapistBookings = allThBookings.filter(t => matchesUser(t.patientEmail, t.patientPhone));
       } catch (e) {}
     }
 

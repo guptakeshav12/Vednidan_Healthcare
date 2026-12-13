@@ -61,6 +61,26 @@ const ProviderApp = {
 
     this.setupWorkspaceListeners();
     this.loadBookings();
+    this.startProviderAutoRefresh();
+  },
+
+  _providerRefreshTimer: null,
+  startProviderAutoRefresh() {
+    if (this._providerRefreshTimer) clearInterval(this._providerRefreshTimer);
+    this._providerRefreshTimer = setInterval(() => {
+      if (this.provider) this.loadBookings();
+    }, 8000);
+  },
+
+  extractMeetUrl(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const meetMatch = str.match(/(?:https?:\/\/)?(meet\.google\.com\/[a-z0-9-]+(?:\?[^\s]*)?)/i);
+    if (meetMatch && meetMatch[1]) return `https://${meetMatch[1]}`;
+    const urlMatch = str.match(/https?:\/\/[^\s]+/i);
+    if (urlMatch && urlMatch[0]) return urlMatch[0];
+    if (/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/i.test(str)) return `https://meet.google.com/${str.toLowerCase()}`;
+    return '';
   },
 
   populateProfileView() {
@@ -346,9 +366,11 @@ const ProviderApp = {
       metaEl.textContent = `${booking.date} at ${booking.timeSlot}${booking.patientPhone ? ' | Ph: ' + booking.patientPhone : ''} | Symptom: ${booking.symptom || 'General'}`;
     }
 
-    // Populate Google Meet link input & status
+    // Populate Google Meet link input & status (auto-fill from booking or doctor's default clinic room)
     const meetInput = document.getElementById('doctor-meet-link-input');
-    if (meetInput) meetInput.value = booking.meetLink || '';
+    if (meetInput) meetInput.value = booking.meetLink || this.provider?.meetLink || '';
+    const defaultCb = document.getElementById('doctor-save-default-meet-cb');
+    if (defaultCb) defaultCb.checked = true;
     this.renderGoogleMeetStatus(booking);
 
     // Reset & restore multi-medicine prescription builder
@@ -445,7 +467,17 @@ const ProviderApp = {
   // --- GOOGLE MEET VIDEO CONSULTATION ENGINE ---
   openNewGoogleMeet() {
     window.open('https://meet.google.com/new', '_blank', 'noopener');
-    this.showToast('Google Meet opened! Copy the meeting link and paste it below to notify the patient.', 'info');
+    this.showToast('Google Meet opened! Copy the URL (or share text) and paste it below, then click Save & Start Call.', 'info');
+  },
+
+  openSavedGoogleMeet() {
+    const raw = (document.getElementById('doctor-meet-link-input')?.value || '').trim();
+    const url = this.extractMeetUrl(raw) || this.extractMeetUrl(this.activeBooking?.meetLink) || this.extractMeetUrl(this.provider?.meetLink);
+    if (!url) {
+      this.showToast('No Google Meet URL saved yet. Click "Create Google Meet" first and paste the link below.', 'warning');
+      return;
+    }
+    window.open(url, '_blank', 'noopener');
   },
 
   renderGoogleMeetStatus(booking, waNotification = null) {
@@ -455,36 +487,82 @@ const ProviderApp = {
     const waUrl = waNotification?.waUrl || booking?.whatsappNotifications?.meetJoinWaUrl || '';
     row.innerHTML = link
       ? `<span style="color:#4ade80;font-weight:700;"><i class="ri-checkbox-circle-fill"></i> Active Link:</span>
-         <a href="${link}" target="_blank" style="color:#93c5fd;text-decoration:underline;word-break:break-all;">${link}</a>
-         ${waUrl ? `<a href="${waUrl}" target="_blank" style="background:#16a34a;color:#fff;padding:5px 10px;border-radius:6px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:4px;"><i class="ri-whatsapp-line"></i> Send Meet Link on WhatsApp</a>` : ''}`
-      : `<span style="color:#94a3b8;">No Google Meet link saved yet. Click "Create / Open Google Meet", paste the URL above, and click Save &amp; Start Call.</span>`;
+         <a href="${link}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:underline;word-break:break-all;">${link}</a>
+         ${waUrl ? `<a href="${waUrl}" target="_blank" style="background:#16a34a;color:#fff;padding:5px 10px;border-radius:6px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:4px;"><i class="ri-whatsapp-line"></i> Open WhatsApp Alert</a>` : ''}`
+      : `<span style="color:#94a3b8;">No Google Meet link linked yet. Click "Create Google Meet", paste the URL above, and click Save &amp; Start Call.</span>`;
   },
 
   async startGoogleMeetSession() {
     if (!this.activeBooking) return;
     const rawLink = (document.getElementById('doctor-meet-link-input')?.value || '').trim();
-    if (!rawLink || !/meet\.google\.com|https?:\/\//i.test(rawLink)) {
-      this.showToast('Please paste a valid Google Meet link (e.g. https://meet.google.com/xxx-yyyy-zzz).', 'warning');
+    const meetLink = this.extractMeetUrl(rawLink);
+    if (!meetLink) {
+      this.showToast('Please paste a valid Google Meet link (e.g. https://meet.google.com/abc-defg-hij).', 'warning');
       return;
     }
-    const meetLink = /^https?:\/\//i.test(rawLink) ? rawLink : `https://${rawLink}`;
+    const meetInput = document.getElementById('doctor-meet-link-input');
+    if (meetInput) meetInput.value = meetLink;
+    const saveAsDefaultMeet = Boolean(document.getElementById('doctor-save-default-meet-cb')?.checked);
 
     try {
       const response = await fetch(`${window.API_BASE || '/api'}/provider/doctor/booking/${this.activeBooking.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'In-Call', meetLink })
+        body: JSON.stringify({ status: 'In-Call', meetLink, saveAsDefaultMeet })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Could not start Google Meet');
 
       this.activeBooking = data.booking || { ...this.activeBooking, status: 'In-Call', meetLink };
+      if (saveAsDefaultMeet && this.provider) {
+        this.provider.meetLink = meetLink;
+        try { localStorage.setItem('vednidan_provider', JSON.stringify(this.provider)); } catch (e) {}
+      }
       this.renderGoogleMeetStatus(this.activeBooking, data.whatsappNotification);
       this.loadBookings();
-      this.showToast('Google Meet link saved & patient alert triggered!', 'success');
+      this.showToast('Google Meet link saved! Patient can now join immediately.', 'success');
     } catch (e) {
       console.error(e);
       this.showToast(e.message || 'Could not save Google Meet link.', 'error');
+    }
+  },
+
+  async sendPatientMeetReminderWa() {
+    if (!this.activeBooking) return;
+    const rawLink = (document.getElementById('doctor-meet-link-input')?.value || '').trim();
+    const meetLink = this.extractMeetUrl(rawLink) || this.extractMeetUrl(this.activeBooking.meetLink) || this.extractMeetUrl(this.provider?.meetLink);
+    const btn = document.getElementById('btn-send-patient-meet-wa');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> Preparing Alert...';
+    }
+    try {
+      const res = await fetch(`${window.API_BASE || '/api'}/provider/doctor/booking/${this.activeBooking.id}/notify-meet`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ meetLink })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to prepare reminder');
+
+      this.activeBooking = data.booking || this.activeBooking;
+      this.renderGoogleMeetStatus(this.activeBooking, data.whatsappNotification);
+      if (data.whatsappNotification?.waUrl) {
+        window.open(data.whatsappNotification.waUrl, '_blank', 'noopener');
+      }
+      this.showToast(
+        data.whatsappNotification?.dispatchedAuto
+          ? 'Google Meet reminder sent automatically to patient WhatsApp!'
+          : 'Opening WhatsApp with pre-filled Google Meet link & join reminder!',
+        'success'
+      );
+    } catch (err) {
+      this.showToast(err.message || 'Unable to send Meet reminder.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="ri-whatsapp-line"></i> Send Meet Alert to Patient';
+      }
     }
   },
 

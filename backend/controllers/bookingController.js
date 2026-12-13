@@ -4,6 +4,7 @@ const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabas
 const { normalizeDoctorRecord, sanitizePrice } = require('../utils/catalogDefaults');
 const { sendWhatsAppNotification } = require('../utils/whatsappService');
 const { validatePromoCodeForScope } = require('../utils/promotionsHelper');
+const { resolveDoctorMeetLink, getPublicSiteOrigin } = require('../utils/googleMeetService');
 
 const bookingsFilePath = path.join(__dirname, '../data/bookings.json');
 const doctorsFilePath = path.join(__dirname, '../data/doctors.json');
@@ -203,10 +204,25 @@ exports.bookConsultation = async (req, res) => {
     const finalPaymentId = paymentId || `UPI-DOC-${Date.now()}`;
     const bookingId = Date.now();
     const cleanPatientPhone = String(patientPhone || '').trim();
-    const docMeetLink = doctor.meetLink || '';
+    const { meetLink: docMeetLink, source: meetSource } = await resolveDoctorMeetLink(doctor, {
+      bookingId,
+      date,
+      timeSlot,
+      patientName,
+      symptom
+    });
+    const siteOrigin = getPublicSiteOrigin(req);
+    const trackJoinUrl = siteOrigin ? `${siteOrigin}/?trackBooking=${bookingId}` : '';
 
-    const patientWaText = `Namaste ${String(patientName).trim()}! Your VedNidan Doctor Consultation is CONFIRMED.\nDoctor: ${doctor.name} (${doctor.registrationNumber || doctor.platformCertId || 'VN-DOC-' + docIdInt})\nDate & Time: ${date} at ${timeSlot}\nFee: ₹${bookingFee} (${finalPaymentStatus})\nBooking ID: #${bookingId}\nVideo Call: You will receive the Google Meet join alert on this WhatsApp & My Activities when the doctor starts the session.`;
-    const doctorWaText = `VedNidan Alert — New Consultation Booked!\nPatient: ${String(patientName).trim()}${cleanPatientPhone ? ' (' + cleanPatientPhone + ')' : ''}\nDate & Time: ${date} at ${timeSlot}\nConcern: ${symptom ? String(symptom).trim() : 'General consultation'}\nBooking ID: #${bookingId}\nPlease stay available at the scheduled slot and open Provider Portal to start Google Meet.`;
+    const meetLineForPatient = docMeetLink
+      ? `Join Google Meet Video Call: ${docMeetLink}`
+      : (trackJoinUrl ? `Join Consultation Room (Live Link): ${trackJoinUrl}` : 'Open Track Session / My Activities on VedNidan to join your Google Meet.');
+    const meetLineForDoctor = docMeetLink
+      ? `Consultation Google Meet Room: ${docMeetLink}`
+      : 'Open Provider Portal -> Select patient -> Create & share your Google Meet room.';
+
+    const patientWaText = `Namaste ${String(patientName).trim()}! Your VedNidan Doctor Consultation is CONFIRMED.\nDoctor: ${doctor.name} (${doctor.registrationNumber || doctor.platformCertId || 'VN-DOC-' + docIdInt})\nDate & Time: ${date} at ${timeSlot}\nFee: ₹${bookingFee} (${finalPaymentStatus})\nBooking ID: #${bookingId}\n${meetLineForPatient}${trackJoinUrl && docMeetLink ? `\nLive Tracker: ${trackJoinUrl}` : ''}`;
+    const doctorWaText = `VedNidan Alert — New Consultation Booked!\nPatient: ${String(patientName).trim()}${cleanPatientPhone ? ' (' + cleanPatientPhone + ')' : ''}\nDate & Time: ${date} at ${timeSlot}\nConcern: ${symptom ? String(symptom).trim() : 'General consultation'}\nBooking ID: #${bookingId}\n${meetLineForDoctor}`;
 
     const [patientWaLog, doctorWaLog] = await Promise.all([
       sendWhatsAppNotification({
@@ -249,12 +265,15 @@ exports.bookConsultation = async (req, res) => {
       paymentId: finalPaymentId,
       status: "Scheduled",
       meetLink: docMeetLink,
+      meetSource,
+      trackUrl: trackJoinUrl,
       prescription: "",
       prescribedMedicines: [],
       prescribedTherapies: [],
       whatsappNotifications: {
         patientWaUrl: patientWaLog.waUrl,
         doctorWaUrl: doctorWaLog.waUrl,
+        meetJoinWaUrl: docMeetLink ? patientWaLog.waUrl : '',
         patientDispatched: patientWaLog.dispatchedAuto,
         doctorDispatched: doctorWaLog.dispatchedAuto
       },

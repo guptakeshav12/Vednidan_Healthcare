@@ -1266,6 +1266,8 @@ window.openAddDoctorModal = () => {
   idField.value = newId;
   document.getElementById('doctor-fee-input').value = 499;
   document.getElementById('doctor-reg-number').value = '';
+  const meetInp = document.getElementById('doctor-meet-link');
+  if (meetInp) meetInp.value = '';
   const certPreview = document.getElementById('doctor-cert-id-preview');
   if (certPreview) {
     certPreview.innerHTML = `<i class="ri-verified-badge-line"></i> Platform Cert ID: <strong>VN-DOC-${newId}</strong> (Generated automatically)`;
@@ -1298,6 +1300,8 @@ window.openEditDoctorModal = (d) => {
   document.getElementById('doctor-specialty').value = d.specialty || '';
   document.getElementById('doctor-rating').value = d.rating || 4.8;
   document.getElementById('doctor-experience').value = d.experience || '';
+  const meetInp = document.getElementById('doctor-meet-link');
+  if (meetInp) meetInp.value = d.meetLink || '';
 
   const certPreview = document.getElementById('doctor-cert-id-preview');
   if (certPreview) {
@@ -1322,8 +1326,9 @@ window.handleDoctorFormSubmit = async (e) => {
   const specialty = document.getElementById('doctor-specialty').value.trim();
   const rating = parseFloat(document.getElementById('doctor-rating').value) || 4.8;
   const experience = document.getElementById('doctor-experience').value.trim() || '10 years';
+  const meetLink = (document.getElementById('doctor-meet-link')?.value || '').trim();
 
-  const docData = { id, name, qualification, registrationNumber, fee, email, phone, password, specialty, rating, experience };
+  const docData = { id, name, qualification, registrationNumber, fee, email, phone, password, specialty, rating, experience, meetLink };
   const isEdit = document.getElementById('doctor-id').disabled;
 
   const url = isEdit ? `/api/admin/doctors/${id}` : `/api/admin/doctors`;

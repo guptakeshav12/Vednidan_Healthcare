@@ -40,6 +40,16 @@ app.use(express.urlencoded({ extended: true }));
 });
 
 // ============================
+// Disable HTTP caching on API responses for instant live updates
+// ============================
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.set('Pragma', 'no-cache');
+  res.set('Expires', '0');
+  next();
+});
+
+// ============================
 // Mount API routes FIRST
 // ============================
 app.use('/api/products', productRoutes);

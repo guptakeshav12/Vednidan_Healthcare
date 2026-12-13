@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const { supabase, isConfigured, pool, isPoolReady } = require('../config/supabase');
 const { buildTherapyCatalog, sanitizePrice } = require('../utils/catalogDefaults');
 const { sendWhatsAppNotification } = require('../utils/whatsappService');
+const { extractMeetUrl, getPublicSiteOrigin } = require('../utils/googleMeetService');
 
 // ===== LOCAL FILE PATHS =====
 const bookingsFilePath = path.join(__dirname, '../data/bookings.json');
@@ -326,6 +327,12 @@ exports.login = async (req, res) => {
       return res.status(401).json({ message: 'Incorrect password. (Default is Password123)' });
     }
 
+    const accountDoctors = readFileHelper(doctorsFilePath, []);
+    const docMatchForMeet = accountDoctors.find(d => Number(d.id) === Number(account.id));
+    if (docMatchForMeet && docMatchForMeet.meetLink && !account.meetLink) {
+      account.meetLink = docMatchForMeet.meetLink;
+    }
+
     const { passwordHash: _, ...safeAccount } = account;
     return res.json({
       success: true,
@@ -552,6 +559,7 @@ exports.updateDoctorBooking = async (req, res) => {
     const {
       status,
       meetLink,
+      saveAsDefaultMeet,
       prescription,
       prescribedMedicines,
       prescribedTherapies,
@@ -570,9 +578,29 @@ exports.updateDoctorBooking = async (req, res) => {
     current.status = status;
 
     if (meetLink !== undefined) {
-      const cleanLink = String(meetLink || '').trim();
-      if (cleanLink) {
-        current.meetLink = /^https?:\/\//i.test(cleanLink) ? cleanLink : `https://${cleanLink}`;
+      const normalizedUrl = extractMeetUrl(meetLink);
+      if (normalizedUrl) {
+        current.meetLink = normalizedUrl;
+        if (saveAsDefaultMeet && current.doctorId) {
+          const doctors = readFileHelper(doctorsFilePath, []);
+          const dIdx = doctors.findIndex(d => Number(d.id) === Number(current.doctorId));
+          if (dIdx !== -1) {
+            doctors[dIdx].meetLink = normalizedUrl;
+            writeFileHelper(doctorsFilePath, doctors);
+          }
+          const accounts = readFileHelper(accountsFilePath, []);
+          const aIdx = accounts.findIndex(a => Number(a.id) === Number(current.doctorId));
+          if (aIdx !== -1) {
+            accounts[aIdx].meetLink = normalizedUrl;
+            writeFileHelper(accountsFilePath, accounts);
+          }
+          // Auto-attach to this doctor's other open Scheduled bookings missing a link
+          bookings.forEach(b => {
+            if (Number(b.doctorId) === Number(current.doctorId) && b.status === 'Scheduled' && !b.meetLink) {
+              b.meetLink = normalizedUrl;
+            }
+          });
+        }
       }
     }
 
@@ -601,11 +629,13 @@ exports.updateDoctorBooking = async (req, res) => {
     const patientPhone = current.patientPhone || '';
 
     if (status === 'In-Call') {
-      const callUrl = current.meetLink || 'https://meet.google.com/new';
+      const callUrl = current.meetLink || '';
+      const trackUrl = current.trackUrl || (getPublicSiteOrigin(req) ? `${getPublicSiteOrigin(req)}/?trackBooking=${current.id}` : '');
       const msg =
-        `Namaste ${current.patientName}! Your VedNidan Doctor Consultation with ${current.doctorName} has STARTED.\n` +
-        `Join Google Meet now: ${callUrl}\n` +
-        `Booking ID: #${current.id}`;
+        `Namaste ${current.patientName}! Your VedNidan Doctor Consultation with ${current.doctorName} is LIVE NOW.\n` +
+        (callUrl ? `Join Google Meet immediately: ${callUrl}\n` : '') +
+        (trackUrl ? `Consultation Room Link: ${trackUrl}\n` : '') +
+        `Date & Time: ${current.date} at ${current.timeSlot} | Booking ID: #${current.id}`;
       whatsappNotification = await sendWhatsAppNotification({
         toPhone: patientPhone,
         recipientRole: 'patient',
@@ -655,6 +685,59 @@ exports.updateDoctorBooking = async (req, res) => {
   } catch (error) {
     console.error('Update doctor booking error:', error);
     res.status(500).json({ message: 'Error saving session notes' });
+  }
+};
+
+// =========================================================
+// 6B. POST /api/provider/doctor/booking/:id/notify-meet
+//     Doctor sends WhatsApp Google Meet reminder + link to patient
+// =========================================================
+exports.notifyDoctorBookingMeet = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { meetLink } = req.body || {};
+
+    const bookings = readFileHelper(bookingsFilePath, []);
+    const idx = bookings.findIndex(b => Number(b.id) === id);
+    if (idx === -1) return res.status(404).json({ message: 'Booking not found' });
+
+    const current = bookings[idx];
+    const parsedUrl = extractMeetUrl(meetLink || current.meetLink || '');
+    if (parsedUrl) {
+      current.meetLink = parsedUrl;
+    }
+
+    const trackUrl = current.trackUrl || (getPublicSiteOrigin(req) ? `${getPublicSiteOrigin(req)}/?trackBooking=${current.id}` : '');
+    const msg =
+      `Namaste ${current.patientName}! Gentle reminder from ${current.doctorName} (VedNidan Healthcare).\n` +
+      `Your online consultation (${current.date} at ${current.timeSlot}) is waiting for you.\n` +
+      (current.meetLink ? `Click to Join Google Meet now: ${current.meetLink}\n` : '') +
+      (trackUrl ? `Track & Join Consultation: ${trackUrl}\n` : '') +
+      `Booking ID: #${current.id}`;
+
+    const notif = await sendWhatsAppNotification({
+      toPhone: current.patientPhone || '',
+      recipientRole: 'patient',
+      recipientName: current.patientName,
+      eventType: 'doctor_meet_reminder',
+      message: msg,
+      bookingId: current.id
+    });
+
+    current.whatsappNotifications = {
+      ...(current.whatsappNotifications || {}),
+      meetJoinWaUrl: notif.waUrl
+    };
+    writeFileHelper(bookingsFilePath, bookings);
+
+    return res.json({
+      success: true,
+      booking: current,
+      whatsappNotification: notif
+    });
+  } catch (error) {
+    console.error('Notify patient Meet error:', error);
+    res.status(500).json({ message: 'Unable to send Google Meet reminder.' });
   }
 };
 

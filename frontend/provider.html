@@ -444,19 +444,32 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
                   <div>
                     <h4 style="margin:0 0 4px;color:#4ade80;font-size:15px;"><i class="ri-video-chat-fill"></i> Google Meet Consultation Room (No Time Limit)</h4>
-                    <p style="margin:0;font-size:12px;color:#cbd5e1;">Step 1: Open Google Meet &rarr; Step 2: Paste the Meet link below &amp; click Share Link so patient gets instant alert.</p>
+                    <p style="margin:0;font-size:12px;color:#cbd5e1;">Create/open your Google Meet room, save it as your default clinic link (auto-shared on future bookings), &amp; alert the patient on WhatsApp.</p>
                   </div>
-                  <button type="button" onclick="ProviderApp.openNewGoogleMeet()" class="btn-primary" style="background:#16a34a;padding:9px 15px;font-size:13px;border-radius:8px;white-space:nowrap;">
-                    <i class="ri-external-link-line"></i> Create / Open Google Meet
-                  </button>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" onclick="ProviderApp.openNewGoogleMeet()" class="btn-primary" style="background:#16a34a;padding:9px 14px;font-size:12.5px;border-radius:8px;white-space:nowrap;">
+                      <i class="ri-external-link-line"></i> Create Google Meet
+                    </button>
+                    <button type="button" onclick="ProviderApp.openSavedGoogleMeet()" class="btn-primary" style="background:#0f766e;padding:9px 14px;font-size:12.5px;border-radius:8px;white-space:nowrap;">
+                      <i class="ri-video-on-line"></i> Join Saved Meet
+                    </button>
+                  </div>
                 </div>
 
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-                  <input type="url" id="doctor-meet-link-input" placeholder="Paste Google Meet link (e.g. https://meet.google.com/abc-defg-hij)" style="flex:1;min-width:240px;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.35);color:#ffffff;font-size:13px;">
+                  <input type="text" id="doctor-meet-link-input" placeholder="Paste Google Meet link (e.g. https://meet.google.com/abc-defg-hij)" style="flex:1;min-width:240px;padding:10px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(0,0,0,0.35);color:#ffffff;font-size:13px;">
                   <button type="button" id="btn-share-meet-link" onclick="ProviderApp.startGoogleMeetSession()" class="btn-primary" style="background:#2563eb;padding:10px 16px;font-size:13px;border-radius:8px;white-space:nowrap;">
-                    <i class="ri-send-plane-fill"></i> Save &amp; Start Call (Notify Patient)
+                    <i class="ri-send-plane-fill"></i> Save &amp; Start Call
+                  </button>
+                  <button type="button" id="btn-send-patient-meet-wa" onclick="ProviderApp.sendPatientMeetReminderWa()" class="btn-primary" style="background:#15803d;padding:10px 14px;font-size:13px;border-radius:8px;white-space:nowrap;">
+                    <i class="ri-whatsapp-line"></i> Send Meet Alert to Patient
                   </button>
                 </div>
+
+                <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:#fde68a;cursor:pointer;">
+                  <input type="checkbox" id="doctor-save-default-meet-cb" checked style="width:15px;height:15px;accent-color:#16a34a;">
+                  Save as my default Clinic Meet Room (automatically attach this link in Booking Confirmation &amp; WhatsApp)
+                </label>
 
                 <div id="doctor-meet-status-row" style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;"></div>
               </div>
@@ -800,6 +813,6 @@
   <script src="js/api.js?v=20261211_03"></script>
   <script src="js/rx-pdf.js?v=20261212_01"></script>
   <script src="js/provider-auth.js?v=20261213_01"></script>
-  <script src="js/provider-app.js?v=20261213_01"></script>
+  <script src="js/provider-app.js?v=20261213_02"></script>
 </body>
 </html>

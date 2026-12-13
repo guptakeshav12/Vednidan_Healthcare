@@ -787,7 +787,7 @@ exports.getDoctors = async (req, res) => {
 
 exports.addDoctor = async (req, res) => {
   try {
-    const { id, name, specialty, rating, experience, email, phone, qualification, registrationNumber, fee, password } = req.body;
+    const { id, name, specialty, rating, experience, email, phone, qualification, registrationNumber, fee, password, meetLink } = req.body;
     if (!name || !specialty) return res.status(400).json({ message: 'Name and specialty are required' });
 
     const docId = id ? parseInt(id) : Date.now();
@@ -799,6 +799,7 @@ exports.addDoctor = async (req, res) => {
     const docFee = sanitizePrice(fee, 499);
     const docExp = experience || '10 years';
     const docRating = parseFloat(rating) || 4.8;
+    const docMeetLink = meetLink ? String(meetLink).trim() : '';
     const plainPassword = (password && password.trim()) ? password.trim() : 'Password123';
 
     const newDoc = normalizeDoctorRecord({
@@ -809,6 +810,7 @@ exports.addDoctor = async (req, res) => {
       qualification: docQual,
       registrationNumber: docRegNo,
       platformCertId,
+      meetLink: docMeetLink,
       fee: docFee,
       specialty: specialty.trim(),
       rating: docRating,
@@ -893,11 +895,14 @@ exports.addDoctor = async (req, res) => {
 exports.updateDoctor = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const { name, email, phone, qualification, registrationNumber, fee, specialty, rating, experience, password } = req.body;
+    const { name, email, phone, qualification, registrationNumber, fee, specialty, rating, experience, password, meetLink } = req.body;
 
     const doctors = readFileHelper(doctorsFilePath, localDoctors);
     const idx = doctors.findIndex(d => d.id === id);
     if (idx === -1) return res.status(404).json({ message: 'Doctor not found' });
+
+    const { extractMeetUrl } = require('../utils/googleMeetService');
+    const cleanMeetLink = meetLink !== undefined ? extractMeetUrl(meetLink) : (doctors[idx].meetLink || '');
 
     doctors[idx] = normalizeDoctorRecord({
       ...doctors[idx],
@@ -907,12 +912,25 @@ exports.updateDoctor = async (req, res) => {
       qualification: qualification !== undefined ? qualification.trim() : doctors[idx].qualification,
       registrationNumber: registrationNumber !== undefined ? String(registrationNumber).trim() : (doctors[idx].registrationNumber || ''),
       platformCertId: doctors[idx].platformCertId || `VN-DOC-${id}`,
+      meetLink: cleanMeetLink,
       fee: fee !== undefined && fee !== '' ? sanitizePrice(fee, doctors[idx].fee || 499) : (doctors[idx].fee !== undefined ? doctors[idx].fee : 499),
       specialty: specialty ? specialty.trim() : doctors[idx].specialty,
       rating: rating !== undefined ? parseFloat(rating) : doctors[idx].rating,
       experience: experience || doctors[idx].experience
     });
     writeFileHelper(doctorsFilePath, doctors);
+
+    if (cleanMeetLink) {
+      const allBookings = readFileHelper(bookingsFilePath, []);
+      let modifiedBookings = false;
+      allBookings.forEach(b => {
+        if (Number(b.doctorId) === id && b.status === 'Scheduled' && !b.meetLink) {
+          b.meetLink = cleanMeetLink;
+          modifiedBookings = true;
+        }
+      });
+      if (modifiedBookings) writeFileHelper(bookingsFilePath, allBookings);
+    }
 
     // Sync provider account
     const accounts = readFileHelper(accountsFilePath, []);

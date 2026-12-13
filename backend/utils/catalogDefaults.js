@@ -68,6 +68,7 @@ function normalizeDoctorRecord(doc) {
     ...doc,
     registrationNumber: String(doc.registrationNumber || doc.registration_number || '').trim(),
     platformCertId: String(doc.platformCertId || doc.platform_cert_id || `VN-DOC-${id}`).trim(),
+    meetLink: String(doc.meetLink || doc.meet_link || '').trim(),
     qualification: doc.qualification || 'BAMS, Ayurvedic Physician',
     specialty: doc.specialty || 'General Ayurvedic Consultation',
     fee: sanitizePrice(doc.fee, 499),

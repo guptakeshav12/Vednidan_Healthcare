@@ -516,8 +516,9 @@ const Booking = {
       if (!response.ok) throw new Error(data.message || 'Booking submission failed');
 
       const finalAmount = data.booking?.amount !== undefined ? data.booking.amount : docFee;
-      const payMethodLabel = data.booking?.paymentMethod || paymentInfo.paymentMethod || 'UPI Direct';
+      const payMethodLabel = data.booking?.paymentMethod || paymentInfo.paymentMethod || 'UPI QR';
       const payStatusLabel = data.booking?.paymentStatus || paymentInfo.paymentStatus || 'Paid';
+      const meetLink = data.booking?.meetLink || '';
       const waNotifs = data.booking?.whatsappNotifications || {};
       const checkoutSuccessOverlay = document.getElementById('checkout-success-overlay');
       const successTitle = checkoutSuccessOverlay?.querySelector('.success-title');
@@ -534,12 +535,21 @@ const Booking = {
             <div style="margin-bottom:6px;"><i class="ri-user-line" style="color:#16a34a;"></i> <strong>Patient:</strong> ${this.escapeHtml(patientName)} (${this.escapeHtml(patientPhone || patientEmail)})</div>
             <div style="margin-bottom:6px;"><i class="ri-shield-check-line" style="color:#16a34a;"></i> <strong>Payment:</strong> <span style="color:#15803d; font-weight:800;">${this.escapeHtml(payStatusLabel)} (₹${finalAmount} via ${this.escapeHtml(payMethodLabel)})</span></div>
             <div style="margin-bottom:8px;"><i class="ri-file-list-3-line" style="color:#16a34a;"></i> <strong>Booking Reference:</strong> #BK-${data.booking.id}</div>
+            ${meetLink ? `
+              <div style="margin:10px 0;padding:10px;background:#ffffff;border:1.5px solid #2563eb;border-radius:8px;">
+                <div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:4px;"><i class="ri-video-on-line"></i> Your Google Meet Consultation Link:</div>
+                <a href="${this.escapeHtml(meetLink)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;background:#2563eb;color:#ffffff;padding:8px 14px;border-radius:7px;font-size:13px;font-weight:800;text-decoration:none;margin-bottom:4px;">
+                  <i class="ri-video-chat-fill"></i> Join Google Meet Room
+                </a>
+                <div style="font-size:11px;color:#475569;word-break:break-all;">${this.escapeHtml(meetLink)}</div>
+              </div>
+            ` : ''}
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              ${waNotifs.patientWaUrl ? `<a href="${this.escapeHtml(waNotifs.patientWaUrl)}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Patient WhatsApp Receipt</a>` : ''}
+              ${waNotifs.patientWaUrl ? `<a href="${this.escapeHtml(waNotifs.patientWaUrl)}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> WhatsApp Receipt${meetLink ? ' + Meet Link' : ''}</a>` : ''}
               ${waNotifs.doctorWaUrl ? `<a href="${this.escapeHtml(waNotifs.doctorWaUrl)}" target="_blank" style="background:#0f766e;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Notify Doctor on WhatsApp</a>` : ''}
             </div>
           </div>
-          <p style="margin-top: 12px; color:#4b5563;">You will receive the <strong>Google Meet link alert</strong> to join your video consultation as soon as the doctor starts your session.</p>
+          <p style="margin-top: 12px; color:#4b5563;">${meetLink ? 'Save or click the <strong>Google Meet link</strong> above at your consultation time, or open <strong>Track Session</strong> / <strong>My Activities</strong> anytime.' : 'You will receive the <strong>Google Meet link alert</strong> via WhatsApp &amp; Track Session as soon as the doctor starts your session.'}</p>
         `;
       }
 
@@ -548,6 +558,9 @@ const Booking = {
       }
       checkoutSuccessOverlay?.classList.add('active');
       this.resetBookingForm();
+      if (typeof Auth !== 'undefined' && Auth.currentUser && typeof Auth.loadUserActivities === 'function') {
+        Auth.loadUserActivities();
+      }
 
     } catch (e) {
       console.error(e);
