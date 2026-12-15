@@ -120,8 +120,30 @@ function mapDbRow(p) {
   };
 }
 
+let _legacyPrunedOnce = false;
+async function pruneLegacySeededProductsOnce() {
+  if (_legacyPrunedOnce) return;
+  _legacyPrunedOnce = true;
+
+  if (pool) {
+    try {
+      await pool.query('DELETE FROM products WHERE id > 35 AND id <= 10200');
+    } catch (e) {
+      // ignore if pool unreachable
+    }
+  }
+  if (isConfigured && supabase) {
+    try {
+      await supabase.from('products').delete().gt('id', 35).lte('id', 10200);
+    } catch (e) {
+      // ignore if supabase unreachable
+    }
+  }
+}
+
 // Helper: fetch merged catalog from local JSON + PostgreSQL/Supabase (DB rows override/add by id)
 async function getMergedCatalog() {
+  await pruneLegacySeededProductsOnce();
   const map = new Map();
   getLocalProducts().forEach(p => {
     if (p && p.id != null) map.set(Number(p.id), p);

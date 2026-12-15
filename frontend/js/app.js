@@ -24,6 +24,10 @@ const App = {
     this.setupSearch();
     this.setupMobileMenu();
     this.setupHeroActions();
+
+    if (typeof BookingPaymentModal !== 'undefined' && typeof BookingPaymentModal.handleRedirectReturnIfPresent === 'function') {
+      BookingPaymentModal.handleRedirectReturnIfPresent();
+    }
   },
 
   navigateTo(targetId) {

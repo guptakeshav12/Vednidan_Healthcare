@@ -459,7 +459,7 @@ const AdminApp = {
 
   async fetchProducts() {
     try {
-      const res = await fetch(ADMIN_API + '/products?limit=100');
+      const res = await fetch(ADMIN_API + '/products?limit=200');
       if (!res.ok) throw new Error();
       const data = await res.json();
       this.products = data.products;

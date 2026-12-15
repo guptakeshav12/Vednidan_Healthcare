@@ -421,11 +421,17 @@ const Cart = {
   _cartQrPollTimer: null,
   _cartQrSession: null,
   _verifiedPaymentId: null,
+  _cartFocusPollHandler: null,
 
   stopCartQrPolling() {
     if (this._cartQrPollTimer) {
       clearInterval(this._cartQrPollTimer);
       this._cartQrPollTimer = null;
+    }
+    if (this._cartFocusPollHandler) {
+      window.removeEventListener('focus', this._cartFocusPollHandler);
+      document.removeEventListener('visibilitychange', this._cartFocusPollHandler);
+      this._cartFocusPollHandler = null;
     }
   },
 
@@ -618,9 +624,9 @@ const Cart = {
     }
   },
 
-  startCartQrPolling(qrId, intervalMs = 2500) {
+  startCartQrPolling(qrId, intervalMs = 2000) {
     this.stopCartQrPolling();
-    this._cartQrPollTimer = setInterval(async () => {
+    const checkNow = async () => {
       if (this._isPlacingOrder || !qrId) return;
       try {
         const res = await fetch(`${window.API_BASE || '/api'}/payment/qr-status/${encodeURIComponent(qrId)}?t=${Date.now()}`);
@@ -633,7 +639,16 @@ const Cart = {
       } catch (e) {
         // continue polling quietly
       }
-    }, intervalMs);
+    };
+
+    this._cartQrPollTimer = setInterval(checkNow, intervalMs);
+    this._cartFocusPollHandler = () => {
+      if (document.visibilityState === 'visible' || document.hasFocus()) {
+        checkNow();
+      }
+    };
+    window.addEventListener('focus', this._cartFocusPollHandler);
+    document.addEventListener('visibilitychange', this._cartFocusPollHandler);
   },
 
   launchRazorpayCheckout() {

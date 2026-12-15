@@ -214,15 +214,34 @@ exports.bookConsultation = async (req, res) => {
     const siteOrigin = getPublicSiteOrigin(req);
     const trackJoinUrl = siteOrigin ? `${siteOrigin}/?trackBooking=${bookingId}` : '';
 
+    const docRegDisplay = doctor.registrationNumber || doctor.platformCertId || `VN-DOC-${docIdInt}`;
+    const docExpDisplay = doctor.experience || 'Certified Specialist';
+    const patientSymptom = symptom ? String(symptom).trim() : 'General consultation';
+
     const meetLineForPatient = docMeetLink
-      ? `Join Google Meet Video Call: ${docMeetLink}`
-      : (trackJoinUrl ? `Join Consultation Room (Live Link): ${trackJoinUrl}` : 'Open Track Session / My Activities on VedNidan to join your Google Meet.');
+      ? `Google Meet Video Call Link: ${docMeetLink}`
+      : (trackJoinUrl ? `Join Consultation Room: ${trackJoinUrl}` : 'Open Track Session / My Activities on VedNidan to join your Google Meet.');
     const meetLineForDoctor = docMeetLink
-      ? `Consultation Google Meet Room: ${docMeetLink}`
+      ? `Google Meet Video Call Link: ${docMeetLink}`
       : 'Open Provider Portal -> Select patient -> Create & share your Google Meet room.';
 
-    const patientWaText = `Namaste ${String(patientName).trim()}! Your VedNidan Doctor Consultation is CONFIRMED.\nDoctor: ${doctor.name} (${doctor.registrationNumber || doctor.platformCertId || 'VN-DOC-' + docIdInt})\nDate & Time: ${date} at ${timeSlot}\nFee: ₹${bookingFee} (${finalPaymentStatus})\nBooking ID: #${bookingId}\n${meetLineForPatient}${trackJoinUrl && docMeetLink ? `\nLive Tracker: ${trackJoinUrl}` : ''}`;
-    const doctorWaText = `VedNidan Alert — New Consultation Booked!\nPatient: ${String(patientName).trim()}${cleanPatientPhone ? ' (' + cleanPatientPhone + ')' : ''}\nDate & Time: ${date} at ${timeSlot}\nConcern: ${symptom ? String(symptom).trim() : 'General consultation'}\nBooking ID: #${bookingId}\n${meetLineForDoctor}`;
+    const patientWaText =
+      `Namaste ${String(patientName).trim()}! Your VedNidan Doctor Consultation is CONFIRMED.\n` +
+      `Doctor: ${doctor.name}\n` +
+      `Experience: ${docExpDisplay} | Reg. No: ${docRegDisplay}\n` +
+      `Date & Time: ${date} at ${timeSlot}\n` +
+      `Payment: ₹${bookingFee} (${finalPaymentStatus})\n` +
+      `Booking ID: #${bookingId}\n` +
+      `${meetLineForPatient}${trackJoinUrl && docMeetLink ? `\nLive Tracker: ${trackJoinUrl}` : ''}`;
+
+    const doctorWaText =
+      `VedNidan Alert — New Paid Consultation Booked!\n` +
+      `Schedule: ${date} at ${timeSlot}\n` +
+      `Patient Name: ${String(patientName).trim()}\n` +
+      `Patient Contact: ${cleanPatientPhone || 'N/A'} | Email: ${String(patientEmail).trim()}\n` +
+      `Patient Problem: ${patientSymptom}\n` +
+      `Booking ID: #${bookingId}\n` +
+      `${meetLineForDoctor}`;
 
     const [patientWaLog, doctorWaLog] = await Promise.all([
       sendWhatsAppNotification({

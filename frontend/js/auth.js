@@ -769,9 +769,17 @@ const Auth = {
 
       if (otpBox) otpBox.style.display = 'block';
       if (otpHint) {
-        otpHint.innerHTML = data.demoOtp
-          ? `OTP sent to <strong>+91 ${this.otpState.phone}</strong> &bull; Verification Code: <strong style="color:#065f46;font-size:13px;">${data.demoOtp}</strong>`
-          : `Enter the 6-digit OTP sent via SMS to <strong>+91 ${this.otpState.phone}</strong>`;
+        if (data.demoOtp) {
+          otpHint.innerHTML = `
+            <div style="background:#ecfdf5;border:1px solid #86efac;border-radius:8px;padding:8px 10px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span>OTP for <strong>+91 ${this.otpState.phone}</strong>: <strong style="color:#065f46;font-size:15px;letter-spacing:2px;">${data.demoOtp}</strong></span>
+              <button type="button" onclick="const inp=document.getElementById('signup-otp-input'); if(inp){inp.value='${data.demoOtp}'; inp.focus();}" style="background:#059669;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;">Fill OTP</button>
+            </div>
+            <div style="font-size:11px;color:#475569;">Direct SMS gateway not linked on server yet — click <strong>Fill OTP</strong> then Verify.</div>
+          `;
+        } else {
+          otpHint.innerHTML = `Enter the 6-digit OTP sent to <strong>+91 ${this.otpState.phone}</strong>`;
+        }
       }
       if (otpInput) otpInput.focus();
 
@@ -900,8 +908,17 @@ const Auth = {
       showToast('Please enter your full name.', 'warning');
       return;
     }
+
+    // If user typed 6-digit OTP into the box but clicked Create Account directly, auto-verify it inline!
     if (!this.otpState.verified || !this.otpState.verificationToken || this.otpState.phone !== phone) {
-      showToast('Please verify your mobile number using OTP before signing up.', 'warning');
+      const typedOtp = String(document.getElementById('signup-otp-input')?.value || '').trim();
+      if (/^\d{6}$/.test(typedOtp) && /^\d{10,15}$/.test(phone)) {
+        await this.verifySignupOtp();
+      }
+    }
+
+    if (!this.otpState.verified || !this.otpState.verificationToken || this.otpState.phone !== phone) {
+      showToast('Please click Send OTP and enter the 6-digit code to verify your mobile number.', 'warning');
       return;
     }
     if (password.length < 6) {

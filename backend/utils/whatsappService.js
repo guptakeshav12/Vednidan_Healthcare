@@ -135,6 +135,46 @@ async function sendWhatsAppNotification({
     }
   }
 
+  // 3. Optional Twilio WhatsApp API (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM)
+  const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+  const twilioToken = process.env.TWILIO_AUTH_TOKEN;
+  const twilioWaFrom = process.env.TWILIO_WHATSAPP_FROM;
+  if (!dispatchedAuto && twilioSid && twilioToken && twilioWaFrom && normalizedPhone) {
+    try {
+      const formBody = new URLSearchParams({
+        From: twilioWaFrom.startsWith('whatsapp:') ? twilioWaFrom : `whatsapp:${twilioWaFrom}`,
+        To: `whatsapp:+${normalizedPhone}`,
+        Body: message
+      }).toString();
+      const authHeader = 'Basic ' + Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64');
+      const tResp = await new Promise((resolve) => {
+        const req = https.request({
+          hostname: 'api.twilio.com',
+          path: `/2010-04-01/Accounts/${encodeURIComponent(twilioSid)}/Messages.json`,
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Length': Buffer.byteLength(formBody)
+          },
+          timeout: 5000
+        }, (resp) => {
+          let out = '';
+          resp.on('data', c => { out += c; });
+          resp.on('end', () => resolve({ ok: resp.statusCode >= 200 && resp.statusCode < 300, status: resp.statusCode, body: out }));
+        });
+        req.on('error', () => resolve({ ok: false }));
+        req.on('timeout', () => { req.destroy(); resolve({ ok: false }); });
+        req.write(formBody);
+        req.end();
+      });
+      if (tResp.ok) {
+        status = 'sent_twilio_whatsapp';
+        dispatchedAuto = true;
+      }
+    } catch (e) {}
+  }
+
   const record = {
     id: 'WA-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
     bookingId,

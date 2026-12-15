@@ -465,6 +465,26 @@ const Booking = {
     const dateObj = new Date(this.selectedDateString + 'T12:00:00');
     const dateFormatted = dateObj.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
+    // Persist pending booking snapshot so returning from external PhonePe/GPay/Razorpay redirect auto-confirms cleanly
+    try {
+      localStorage.setItem('vednidan_pending_payment', JSON.stringify({
+        type: 'doctor',
+        createdAt: Date.now(),
+        payload: {
+          doctorId: this.selectedDoctorId,
+          date: this.selectedDateString,
+          timeSlot: this.selectedTimeSlot,
+          patientName,
+          patientEmail,
+          patientPhone,
+          symptom,
+          promoCode: this.appliedPromoCode || '',
+          amount: docFee
+        },
+        display: { doc, docFee, dateFormatted, patientName, patientEmail, patientPhone }
+      }));
+    } catch (e) {}
+
     if (typeof BookingPaymentModal !== 'undefined') {
       BookingPaymentModal.open({
         mode: 'doctor',
@@ -527,8 +547,12 @@ const Booking = {
       if (successTitle) successTitle.textContent = "Consultation Booked! ✔";
       if (summaryText) {
         const regDisplay = doc.registrationNumber || doc.platformCertId || `VN-DOC-${doc.id}`;
+        const expDisplay = doc.experience || 'Certified Specialist';
+        const autoWaBadge = (waNotifs.patientDispatched || waNotifs.doctorDispatched)
+          ? `<div style="margin-top:8px;font-size:12px;color:#15803d;font-weight:700;"><i class="ri-whatsapp-fill"></i> WhatsApp Confirmation &amp; Google Meet link dispatched automatically!</div>`
+          : '';
         summaryText.innerHTML = `
-          Your consultation with <strong>${this.escapeHtml(doc.name)}</strong> (${this.escapeHtml(regDisplay)}) is confirmed:
+          Your consultation with <strong>${this.escapeHtml(doc.name)}</strong> (${this.escapeHtml(expDisplay)} &bull; Reg: ${this.escapeHtml(regDisplay)}) is confirmed:
           <div class="booking-success-details" style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:16px; margin:15px 0; text-align:left;">
             <div style="margin-bottom:6px;"><i class="ri-calendar-event-line" style="color:#16a34a;"></i> <strong>Date:</strong> ${dateFormatted}</div>
             <div style="margin-bottom:6px;"><i class="ri-time-line" style="color:#16a34a;"></i> <strong>Time:</strong> ${this.escapeHtml(this.selectedTimeSlot)} (Google Meet Video Call)</div>
@@ -545,14 +569,16 @@ const Booking = {
               </div>
             ` : ''}
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              ${waNotifs.patientWaUrl ? `<a href="${this.escapeHtml(waNotifs.patientWaUrl)}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> WhatsApp Receipt${meetLink ? ' + Meet Link' : ''}</a>` : ''}
-              ${waNotifs.doctorWaUrl ? `<a href="${this.escapeHtml(waNotifs.doctorWaUrl)}" target="_blank" style="background:#0f766e;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Notify Doctor on WhatsApp</a>` : ''}
+              ${waNotifs.patientWaUrl ? `<a href="${this.escapeHtml(waNotifs.patientWaUrl)}" target="_blank" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Patient WhatsApp${meetLink ? ' + Meet Link' : ''}</a>` : ''}
+              ${waNotifs.doctorWaUrl ? `<a href="${this.escapeHtml(waNotifs.doctorWaUrl)}" target="_blank" style="background:#0f766e;color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px;"><i class="ri-whatsapp-line"></i> Notify Doctor WhatsApp</a>` : ''}
             </div>
+            ${autoWaBadge}
           </div>
           <p style="margin-top: 12px; color:#4b5563;">${meetLink ? 'Save or click the <strong>Google Meet link</strong> above at your consultation time, or open <strong>Track Session</strong> / <strong>My Activities</strong> anytime.' : 'You will receive the <strong>Google Meet link alert</strong> via WhatsApp &amp; Track Session as soon as the doctor starts your session.'}</p>
         `;
       }
 
+      try { localStorage.removeItem('vednidan_pending_payment'); } catch (e) {}
       if (typeof Cart !== 'undefined' && Cart.setSuccessOverlayMode) {
         Cart.setSuccessOverlayMode('doctor', data.booking.id);
       }

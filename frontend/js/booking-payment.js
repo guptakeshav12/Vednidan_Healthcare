@@ -12,11 +12,17 @@ window.BookingPaymentModal = {
   _qrSession: null,
   _resolvedUpiId: '9772915042icici@ybl',
   _resolvedUpiName: 'VedNidan Healthcare',
+  _focusPollHandler: null,
 
   stopPolling() {
     if (this._pollTimer) {
       clearInterval(this._pollTimer);
       this._pollTimer = null;
+    }
+    if (this._focusPollHandler) {
+      window.removeEventListener('focus', this._focusPollHandler);
+      document.removeEventListener('visibilitychange', this._focusPollHandler);
+      this._focusPollHandler = null;
     }
   },
 
@@ -239,9 +245,9 @@ window.BookingPaymentModal = {
     container.innerHTML = `<div style="font-size:12px;padding:18px;color:#16a34a;">Pay to UPI:<br><strong>${fallbackUpiId}</strong></div>`;
   },
 
-  startQrStatusPolling(qrId, intervalMs = 2500) {
+  startQrStatusPolling(qrId, intervalMs = 2000) {
     this.stopPolling();
-    this._pollTimer = setInterval(async () => {
+    const checkNow = async () => {
       if (this._isProcessing || !qrId) return;
       try {
         const res = await fetch(`${window.API_BASE || '/api'}/payment/qr-status/${encodeURIComponent(qrId)}?t=${Date.now()}`);
@@ -259,7 +265,64 @@ window.BookingPaymentModal = {
       } catch (e) {
         // keep polling quietly
       }
-    }, intervalMs);
+    };
+
+    this._pollTimer = setInterval(checkNow, intervalMs);
+    this._focusPollHandler = () => {
+      if (document.visibilityState === 'visible' || document.hasFocus()) {
+        checkNow();
+      }
+    };
+    window.addEventListener('focus', this._focusPollHandler);
+    document.addEventListener('visibilitychange', this._focusPollHandler);
+  },
+
+  async handleRedirectReturnIfPresent() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const redir = params.get('rzp_redirect');
+      const paymentId = params.get('payment_id') || params.get('razorpay_payment_id');
+      if (redir !== '1' || !paymentId) return;
+
+      const raw = localStorage.getItem('vednidan_pending_payment');
+      if (!raw) return;
+      const pending = JSON.parse(raw);
+
+      const vRes = await fetch(`${window.API_BASE || '/api'}/payment/verify-redirect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paymentId })
+      });
+      const vData = await vRes.json();
+      if (!vRes.ok || !vData.success) return;
+
+      if (pending.type === 'doctor' && typeof Booking !== 'undefined' && Booking.executeBookingWithPayment) {
+        const d = pending.display || {};
+        const p = pending.payload || {};
+        await Booking.executeBookingWithPayment(
+          { paymentMethod: vData.paymentMethod || 'UPI App (Verified)', paymentStatus: 'Paid', amount: p.amount, paymentId: vData.paymentId },
+          p.patientName,
+          p.patientEmail,
+          p.patientPhone,
+          p.symptom,
+          d.doc || { id: p.doctorId, name: 'Ayurvedic Doctor' },
+          p.amount,
+          d.dateFormatted || p.date
+        );
+      } else if (pending.type === 'therapist' && typeof TherapistBooking !== 'undefined' && TherapistBooking.executeTherapistBookingWithPayment) {
+        const d = pending.display || {};
+        const p = pending.payload || {};
+        await TherapistBooking.executeTherapistBookingWithPayment(
+          { paymentMethod: vData.paymentMethod || 'UPI App (Verified)', paymentStatus: 'Paid', amount: p.amount, paymentId: vData.paymentId },
+          p.patientName, p.patientEmail, p.patientPhone, p.address, p.concern, d.therapyTypeSummary || '', d.therapist || { id: p.therapistId, name: 'Ayurvedic Therapist' }, p.amount, d.dateFormatted || p.date
+        );
+      }
+
+      localStorage.removeItem('vednidan_pending_payment');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (e) {
+      console.warn('[Redirect Payment Recovery]', e.message);
+    }
   },
 
   launchRazorpayCheckout() {
@@ -292,6 +355,7 @@ window.BookingPaymentModal = {
         contact: this._currentData?.patientPhone || ''
       },
       theme: { color: '#16a34a' },
+      ...(sess.callbackUrl ? { callback_url: sess.callbackUrl, redirect: false } : {}),
       handler: async (response) => {
         try {
           const vRes = await fetch(`${window.API_BASE || '/api'}/payment/verify`, {

@@ -632,32 +632,62 @@ exports.deleteProduct = async (req, res) => {
   }
 };
 
-// 10. NEW: GET /api/admin/users (Registered Customers list & Order aggregations)
+// 10. NEW: GET /api/admin/users (Registered Customers list & Order aggregations — merges DB + local JSON)
 exports.getUsersList = async (req, res) => {
   try {
-    let users = [];
-    let orders = [];
+    const localUsers = readFileHelper(usersFilePath, []);
+    const localOrders = readFileHelper(ordersFilePath, []);
+    const userByEmail = new Map();
 
-    if (!isConfigured) {
-      users = readFileHelper(usersFilePath);
-      orders = readFileHelper(ordersFilePath);
-    } else {
-      const { data: dbUsers, error: uError } = await supabase.from('users').select('id, name, phone, phone_verified, email, registered_at');
-      if (uError) throw uError;
-      
-      const { data: dbOrders, error: oError } = await supabase.from('orders').select('customer_email, total');
-      if (oError) throw oError;
+    localUsers.forEach(u => {
+      if (u && u.email) {
+        userByEmail.set(u.email.toLowerCase().trim(), {
+          id: u.id,
+          name: u.name,
+          phone: u.phone || '',
+          phoneVerified: Boolean(u.phoneVerified),
+          email: u.email,
+          registeredAt: u.registeredAt
+        });
+      }
+    });
 
-      users = (dbUsers || []).map(u => ({
-        id: u.id,
-        name: u.name,
-        phone: u.phone || '',
-        phoneVerified: Boolean(u.phone_verified),
-        email: u.email,
-        registeredAt: u.registered_at
-      }));
-      orders = dbOrders || [];
+    let orders = [...localOrders];
+
+    if (isConfigured && supabase) {
+      try {
+        const { data: dbUsers } = await supabase.from('users').select('id, name, phone, phone_verified, email, registered_at');
+        if (Array.isArray(dbUsers)) {
+          dbUsers.forEach(u => {
+            if (u && u.email) {
+              const key = u.email.toLowerCase().trim();
+              const existing = userByEmail.get(key) || {};
+              userByEmail.set(key, {
+                ...existing,
+                id: u.id || existing.id,
+                name: u.name || existing.name,
+                phone: u.phone || existing.phone || '',
+                phoneVerified: Boolean(u.phone_verified || existing.phoneVerified),
+                email: u.email,
+                registeredAt: u.registered_at || existing.registeredAt
+              });
+            }
+          });
+        }
+        const { data: dbOrders } = await supabase.from('orders').select('id, customer_email, total');
+        if (Array.isArray(dbOrders)) {
+          dbOrders.forEach(o => {
+            if (!orders.some(lo => Number(lo.id) === Number(o.id))) {
+              orders.push(o);
+            }
+          });
+        }
+      } catch (dbErr) {
+        console.warn('[Admin getUsersList DB merge fallback]', dbErr.message);
+      }
     }
+
+    const users = Array.from(userByEmail.values());
 
     // Aggregate statistics
     const userStats = users.map(user => {

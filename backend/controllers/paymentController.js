@@ -121,6 +121,11 @@ exports.createQrSession = async (req, res) => {
           }
         });
 
+        const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+        const host = req.get('host');
+        const origin = process.env.PUBLIC_SITE_URL ? String(process.env.PUBLIC_SITE_URL).replace(/\/+$/, '') : (host ? `${proto}://${host}` : '');
+        const callbackUrl = origin ? `${origin}/api/payment/razorpay-callback` : '';
+
         return res.json({
           success: true,
           mode: 'live_razorpay_qr',
@@ -128,7 +133,8 @@ exports.createQrSession = async (req, res) => {
           imageUrl: qr.image_url,
           amount: numericAmount,
           merchantName,
-          pollIntervalMs: 2500
+          callbackUrl,
+          pollIntervalMs: 2000
         });
       } catch (qrErr) {
         console.warn('[Payment Gateway] Razorpay QR API unavailable on this merchant account, creating Razorpay UPI Order Checkout:', qrErr.error?.description || qrErr.message);
@@ -143,6 +149,11 @@ exports.createQrSession = async (req, res) => {
               customerEmail: String(customerEmail || '')
             }
           });
+          const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+          const host = req.get('host');
+          const origin = process.env.PUBLIC_SITE_URL ? String(process.env.PUBLIC_SITE_URL).replace(/\/+$/, '') : (host ? `${proto}://${host}` : '');
+          const callbackUrl = origin ? `${origin}/api/payment/razorpay-callback` : '';
+
           return res.json({
             success: true,
             mode: 'live_razorpay_checkout',
@@ -152,6 +163,7 @@ exports.createQrSession = async (req, res) => {
             currency: 'INR',
             keyId: KEY_ID,
             merchantName,
+            callbackUrl,
             description: cleanDesc
           });
         } catch (ordErr) {
@@ -338,5 +350,63 @@ exports.handleWebhook = async (req, res) => {
   } catch (error) {
     console.error('[Payment Webhook Error]:', error);
     res.status(500).json({ received: false });
+  }
+};
+
+exports.razorpayCallback = async (req, res) => {
+  try {
+    const src = Object.keys(req.body || {}).length > 0 ? req.body : (req.query || {});
+    const paymentId = src.razorpay_payment_id || '';
+    const orderId = src.razorpay_order_id || '';
+    const signature = src.razorpay_signature || '';
+    const linkStatus = src.razorpay_payment_link_status || '';
+
+    let verified = false;
+    if (razorpay && KEY_SECRET && orderId && paymentId && signature) {
+      const hmac = crypto.createHmac('sha256', KEY_SECRET);
+      hmac.update(`${orderId}|${paymentId}`);
+      verified = hmac.digest('hex') === signature;
+    } else if (razorpay && paymentId) {
+      try {
+        const pay = await razorpay.payments.fetch(paymentId);
+        verified = Boolean(pay && ['captured', 'authorized'].includes(pay.status));
+      } catch (e) {}
+    } else if (linkStatus === 'paid' && paymentId) {
+      verified = true;
+    }
+
+    const q = new URLSearchParams({
+      rzp_redirect: verified ? '1' : '0',
+      payment_id: paymentId,
+      order_id: orderId
+    });
+    return res.redirect(`/?${q.toString()}`);
+  } catch (error) {
+    console.error('[Razorpay Callback Error]:', error);
+    return res.redirect('/?rzp_redirect=0');
+  }
+};
+
+exports.verifyRedirectPayment = async (req, res) => {
+  try {
+    const paymentId = String(req.body?.paymentId || '').trim();
+    if (!paymentId) return res.status(400).json({ success: false, message: 'Payment ID required' });
+    if (!razorpay) {
+      return res.status(400).json({ success: false, message: 'Razorpay gateway keys not configured.' });
+    }
+    const pay = await razorpay.payments.fetch(paymentId);
+    const ok = Boolean(pay && ['captured', 'authorized'].includes(pay.status));
+    if (!ok) {
+      return res.status(400).json({ success: false, message: `Payment status is ${pay?.status || 'unconfirmed'}` });
+    }
+    return res.json({
+      success: true,
+      verified: true,
+      paymentId: pay.id,
+      paymentMethod: `UPI / ${pay.method || 'Razorpay'}`
+    });
+  } catch (err) {
+    console.error('[Verify Redirect Payment Error]:', err);
+    return res.status(500).json({ success: false, message: 'Unable to verify redirect payment.' });
   }
 };
