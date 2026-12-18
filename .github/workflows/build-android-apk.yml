@@ -1,0 +1,81 @@
+name: Build VedNidan Android APK (Free CI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend_url:
+        description: 'Live Backend URL (default: https://vednidan-healthcare.onrender.com)'
+        required: false
+        default: 'https://vednidan-healthcare.onrender.com'
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile-app/**'
+      - '.github/workflows/build-android-apk.yml'
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (required for Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Capacitor mobile wrapper dependencies
+        working-directory: mobile-app
+        run: npm install
+
+      - name: Sync website frontend into Capacitor www
+        working-directory: mobile-app
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://vednidan-healthcare.onrender.com' }}
+        run: npm run sync-web
+
+      - name: Add Android platform & sync Capacitor
+        working-directory: mobile-app
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Copy VedNidan app icon & configure Android permissions
+        working-directory: mobile-app
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          for PERM in "android.permission.CAMERA" "android.permission.ACCESS_FINE_LOCATION" "android.permission.ACCESS_COARSE_LOCATION"; do
+            if ! grep -q "$PERM" "$MANIFEST"; then
+              sed -i "s|<uses-permission android:name=\"android.permission.INTERNET\" />|<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"$PERM\" />|" "$MANIFEST"
+            fi
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for DENSITY in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$DENSITY"
+            cp "../frontend/assets/icons/icon-512.png" "android/app/src/main/res/$DENSITY/ic_launcher.png"
+            cp "../frontend/assets/icons/icon-maskable-512.png" "android/app/src/main/res/$DENSITY/ic_launcher_round.png"
+          done
+
+      - name: Build Debug Android APK via Gradle
+        working-directory: mobile-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload VedNidan-Healthcare.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VedNidan-Healthcare-APK
+          path: mobile-app/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90

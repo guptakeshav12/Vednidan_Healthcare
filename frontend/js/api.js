@@ -8,16 +8,16 @@
   const currentPort = window.location.port;
   const currentProtocol = window.location.protocol;
 
-  // Use relative /api whenever served from Express over HTTP/HTTPS (any port except Live Server)
-  let API_BASE;
-  if (currentProtocol.startsWith('http') && currentPort !== '5500' && currentPort !== '5501') {
-    API_BASE = '/api';
-  } else {
-    // Running via Live Server or file:// — point to Express backend
-    API_BASE = `http://localhost:${BACKEND_PORT}/api`;
+  let API_BASE = window.API_BASE;
+  if (!API_BASE) {
+    if (currentProtocol.startsWith('http') && currentPort !== '5500' && currentPort !== '5501') {
+      API_BASE = '/api';
+    } else {
+      // Running via Live Server or file:// — point to Express backend
+      API_BASE = `http://localhost:${BACKEND_PORT}/api`;
+    }
+    window.API_BASE = API_BASE;
   }
-
-  window.API_BASE = API_BASE;
   console.log(`[VedNidan] API Base: ${API_BASE}`);
 })();
 

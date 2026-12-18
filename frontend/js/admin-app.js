@@ -187,8 +187,9 @@ window.toggleAdminDrawer = (event) => {
   }
 };
 
-// Auto-detect backend URL: use /api if served from Express (port 5000), else full URL
+// Auto-detect backend URL: respect shared app-config.js (Web, PWA, or Native APK), else /api
 const ADMIN_API = (function() {
+  if (window.API_BASE) return window.API_BASE;
   const BACKEND_PORT = 5000;
   const p = window.location.port;
   if (p == BACKEND_PORT || window.location.protocol === 'https:') return '/api';

@@ -1,0 +1,195 @@
+/* =========================================================
+   VedNidan Healthcare — App Mode & PWA Install Styles
+   Preserves all desktop layouts while providing a native-like
+   mobile app bar & 1-click install experience.
+   ========================================================= */
+
+.pwa-ticker-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+  vertical-align: middle;
+}
+
+.pwa-ticker-install-btn:hover {
+  background: #ffffff;
+  color: #16422c;
+  transform: translateY(-1px);
+}
+
+.pwa-footer-install-card {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(22, 163, 74, 0.18), rgba(207, 168, 92, 0.14));
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pwa-footer-install-btn {
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.28);
+}
+
+.pwa-footer-install-btn:hover {
+  filter: brightness(1.06);
+}
+
+/* Compact Install App Pill for Admin & Provider Portals */
+.pwa-portal-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(22, 163, 74, 0.45);
+  background: rgba(22, 163, 74, 0.14);
+  color: #16a34a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.pwa-portal-install-btn:hover {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+/* Mobile App Bottom Navigation Bar */
+.mobile-app-bottom-nav {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 9500;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.1);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+}
+
+.mobile-app-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 2px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease;
+  font-family: inherit;
+}
+
+.mobile-app-tab i {
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.mobile-app-tab.active {
+  color: #16422c;
+  background: rgba(22, 163, 74, 0.1);
+}
+
+@media (max-width: 768px) {
+  .mobile-app-bottom-nav {
+    display: grid;
+  }
+  body.has-mobile-app-nav {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  body.has-mobile-app-nav .floating-chat-btn {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* App Install / Convert Modal */
+.pwa-install-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(5px);
+  z-index: 999995;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pwa-install-modal-backdrop.open {
+  display: flex;
+}
+
+.pwa-install-modal-card {
+  background: #ffffff;
+  color: #0f172a;
+  width: 540px;
+  max-width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
+  font-family: inherit;
+}
+
+.pwa-install-modal-head {
+  background: linear-gradient(135deg, #16422c 0%, #0f291e 100%);
+  color: #ffffff;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pwa-install-modal-body {
+  padding: 18px 20px 22px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.pwa-app-portal-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  margin-bottom: 8px;
+}

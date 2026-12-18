@@ -1,0 +1,19 @@
+{
+  "name": "vednidan-healthcare-mobile-app",
+  "version": "1.0.0",
+  "description": "Capacitor native Android & iOS wrapper for VedNidan Healthcare (wraps ../frontend identically)",
+  "private": true,
+  "scripts": {
+    "sync-web": "node sync-www.js",
+    "android:init": "npm run sync-web && npx cap add android",
+    "android:sync": "npm run sync-web && npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

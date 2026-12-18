@@ -21,12 +21,17 @@ yarn-error.log*
 pnpm-debug.log*
 
 # ==========================
-# Build Output
+# Build Output & Mobile Wrapper Generated Dirs
 # ==========================
 dist/
 build/
 coverage/
 .cache/
+mobile-app/www/
+mobile-app/android/
+mobile-app/ios/
+*.apk
+*.aab
 
 # ==========================
 # React Native / Expo

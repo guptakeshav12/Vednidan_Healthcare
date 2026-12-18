@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#16422c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VedNidan">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>VedNidan Healthcare | Premium Ayurvedic Store & AI Consultation</title>
   
   <!-- Meta Tags for SEO -->
@@ -23,6 +28,9 @@
   <link rel="stylesheet" href="css/booking.css?v=20261211_01">
   <link rel="stylesheet" href="css/therapist-booking.css?v=20261211_01">
   <link rel="stylesheet" href="css/naadi-b2b.css?v=20261130_08">
+  <link rel="stylesheet" href="css/pwa-app.css?v=20261218_01">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
   <link rel="icon" type="image/png" href="assets/vednidan-logo-transparent.png">
   <!-- jsPDF for Prescription PDF Download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -34,6 +42,9 @@
   <!-- Promo Ticker Bar -->
   <div class="promo-ticker">
     <span>🌿 FREE Shipping on orders above ₹500! Use code <strong>VEDNIDAN10</strong> to get 10% OFF! 🌿</span>
+    <button type="button" class="pwa-ticker-install-btn" id="pwa-ticker-install-btn" data-pwa-install-btn onclick="VedNidanApp.openInstallModal()">
+      <i class="ri-smartphone-line"></i> Install App
+    </button>
   </div>
 
   <!-- App Header -->
@@ -1770,6 +1781,15 @@
           <li><a href="tel:+919772915042" style="display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;"><i class="ri-whatsapp-line" style="color:#4ade80;"></i> Pharmacy: <strong style="color:#fde68a;">+91 97729 15042</strong></a></li>
           <li><a href="tel:+918000108726" style="display:inline-flex;align-items:center;gap:8px;color:#cbd5e1;"><i class="ri-hospital-line" style="color:#cfa85c;"></i> Hospital &amp; NABH Desk: <strong style="color:#fde68a;">+91 80001 08726</strong></a></li>
         </ul>
+        <div class="pwa-footer-install-card">
+          <div>
+            <div style="font-size:12px;font-weight:800;color:#ffffff;"><i class="ri-smartphone-line" style="color:#4ade80;"></i> Use as Mobile App</div>
+            <div style="font-size:11px;color:#cbd5e1;">Free Android / iPhone / Desktop App</div>
+          </div>
+          <button type="button" class="pwa-footer-install-btn" id="footer-install-app-btn" data-pwa-install-btn onclick="VedNidanApp.openInstallModal()">
+            <i class="ri-download-2-line"></i> Install App / APK
+          </button>
+        </div>
       </div>
       <div class="footer-newsletter">
         <h4>Subscribe &amp; Save</h4>
@@ -1980,7 +2000,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <!-- Modular Frontend Scripts -->
-  <script src="js/api.js?v=20261211_03"></script>
+  <script src="js/app-config.js?v=20261218_01"></script>
+  <script src="js/api.js?v=20261218_01"></script>
   <script src="js/shop.js?v=20261130_08"></script>
   <script src="js/carousel.js?v=20261212_01"></script>
   <script src="js/rx-pdf.js?v=20261212_01"></script>
@@ -1994,5 +2015,6 @@
   <script src="js/tracking.js?v=20261213_02"></script>
   <script src="js/naadi-b2b.js?v=20261213_01"></script>
   <script src="js/app.js?v=20261215_01"></script>
+  <script src="js/pwa-app.js?v=20261218_01"></script>
 </body>
 </html>

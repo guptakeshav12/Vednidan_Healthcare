@@ -53,6 +53,9 @@ const App = {
     });
 
     this.onPageEntered(targetId);
+    if (window.VedNidanApp && typeof window.VedNidanApp.syncBottomNav === 'function') {
+      window.VedNidanApp.syncBottomNav(targetId);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   },
 

@@ -65,6 +65,22 @@ app.use('/api/b2b', b2bRoutes);
 app.use('/api/payment', paymentRoutes);
 
 // ============================
+// Serve PWA Service Worker & Manifests without stale cache
+// ============================
+app.get('/sw.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.set('Service-Worker-Allowed', '/');
+  res.type('application/javascript');
+  res.sendFile(path.join(FRONTEND_DIR, 'sw.js'));
+});
+
+app.get(['/manifest.json', '/manifest-admin.json', '/manifest-provider.json'], (req, res, next) => {
+  res.type('application/manifest+json');
+  res.set('Cache-Control', 'no-cache');
+  next();
+});
+
+// ============================
 // Serve static frontend files
 // ============================
 app.use(express.static(FRONTEND_DIR));
